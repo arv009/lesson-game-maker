@@ -34,7 +34,7 @@ const team = () => state.teams[state.turn];
 
 // ---------- narrator (most human-sounding voice on this device) ----------
 const Narrator = {
-  on: true, voice: null,
+  on: false, voice: null, // voice removed: the game is silent
   langCode() {
     const l = (G.language || 'English').toLowerCase();
     const map = {filipino: 'fil', tagalog: 'fil', spanish: 'es', french: 'fr', german: 'de', japanese: 'ja',
@@ -99,7 +99,7 @@ const sfx = {
 
 function toggle(btn, on, label) { btn.classList.toggle('on', on); btn.textContent = `${label}: ${on ? 'On' : 'Off'}`; }
 document.getElementById('mute').onclick = e => { state.sound = !state.sound; toggle(e.target, state.sound, 'Sound'); };
-document.getElementById('voice').onclick = e => {
+(document.getElementById('voice') || {}).onclick = e => {
   Narrator.on = !Narrator.on; toggle(e.target, Narrator.on, 'Voice');
   if (!Narrator.on) Narrator.stop();
 };
@@ -161,8 +161,8 @@ function advance() {
 }
 function screen(html, cls = '') {
   stage.innerHTML = `<div class="panel pop ${cls}">${html}
-    <button class="replay" title="Hear it again">${ICON.speaker}<span>Read aloud</span></button></div>`;
-  stage.querySelector('.replay').onclick = () => Narrator.on && Narrator.say(lastLine.text, lastLine.opts);
+</div>`;
+  (stage.querySelector('.replay') || {}).onclick = () => Narrator.on && Narrator.say(lastLine.text, lastLine.opts);
   renderScores();
   window.scrollTo(0, 0);
 }
