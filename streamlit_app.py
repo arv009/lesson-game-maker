@@ -92,11 +92,14 @@ st.markdown("""<style>
 .block-container { padding-top: 2rem; max-width: 1100px; }
 .lgm-hero { background: linear-gradient(135deg, #6d28d9, #db2777); color: #fff; padding: 1.4rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
 .lgm-hero h1 { color: #fff; margin: 0; font-size: 2rem; } .lgm-hero p { margin: .3rem 0 0; opacity: .9; }
+div[role="radiogroup"] { gap: .5rem; }
+div[role="radiogroup"] label { background: #f3f4f6; border-radius: 999px; padding: .45rem 1.2rem !important; font-weight: 700; cursor: pointer; }
+div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #6d28d9, #8b5cf6); color: #fff; }
+div[role="radiogroup"] label:has(input:checked) p { color: #fff !important; }
+div[role="radiogroup"] label > div:first-child { display: none; }
 </style><div class="lgm-hero"><h1>Lesson Game Maker</h1>
 <p>Tell me about your lesson. I'll research it and turn it into a game.</p></div>""", unsafe_allow_html=True)
 
-if "play" not in st.session_state:
-    st.session_state.play = None
 if "made" not in st.session_state:
     st.session_state.made = {}  # games made in this browser session (backup if the disk is reset)
 
@@ -104,12 +107,34 @@ games = list_games()
 on_disk = {gid for gid, _ in games}
 games = [(gid, g) for gid, g in st.session_state.made.items() if gid not in on_disk][::-1] + games
 
-if st.session_state.get("flash"):
-    st.success(st.session_state.pop("flash"))
-    st.balloons()
-make_tab, play_tab = st.tabs(["Make a game", f"Play a game ({len(games)})"])
+if "view" not in st.session_state:
+    st.session_state.view = "make"
+ids = [gid for gid, _ in games]
+if st.session_state.get("chosen") not in ids:
+    st.session_state.chosen = ids[0] if ids else None
 
-with make_tab:
+
+def open_game(game_id: str) -> None:
+    """Button callback: jump to the Play view with this game selected."""
+    st.session_state.view = "play"
+    st.session_state.chosen = game_id
+    st.session_state.new_game = None
+
+
+st.radio(
+    "View", ["make", "play"], key="view", horizontal=True, label_visibility="collapsed",
+    format_func=lambda v: "Make a game" if v == "make" else f"Play a game ({len(games)})",
+)
+
+new = st.session_state.get("new_game")
+if st.session_state.view == "make" and new and new["id"] in ids:
+    with st.container(border=True):
+        msg, btn = st.columns([3, 1], vertical_alignment="center")
+        msg.markdown(f"**Your new game is ready:** {new['title']}")
+        btn.button("Play it now", type="primary", use_container_width=True,
+                   on_click=open_game, args=(new["id"],))
+
+if st.session_state.view == "make":
     with st.form("intake"):
         st.subheader("1. The lesson")
         topic = st.text_input("What is the lesson about? *", placeholder="e.g. Photosynthesis, Fractions, The Philippine Revolution")
@@ -178,18 +203,16 @@ with make_tab:
                 except OSError:
                     pass  # still playable from this session
                 st.session_state.made[game_id] = game
-                st.session_state.play = game_id
-                st.session_state.flash = f"Your game \"{game['title']}\" is ready. Open the Play a game tab to play it."
-                st.rerun()  # reload so the Play tab lists the new game
+                st.session_state.new_game = {"id": game_id, "title": game["title"]}
+                st.session_state.chosen = game_id
+                st.rerun()  # reload so the new game is listed and the Play button shows
 
-with play_tab:
+else:
     if not games:
         st.info("No games yet. Make one in the first tab.")
     else:
-        ids = [gid for gid, _ in games]
         titles = {gid: f"{g.get('title', gid)}  ({g.get('grade_level', '')})" for gid, g in games}
-        default = ids.index(st.session_state.play) if st.session_state.play in ids else 0
-        chosen = st.selectbox("Choose a game", ids, index=default, format_func=titles.get)
+        chosen = st.selectbox("Choose a game", ids, key="chosen", format_func=titles.get)
         game = dict(games)[chosen]
         components.html(game_page(chosen, game), height=1050, scrolling=True)
         with st.expander("Teacher's answer key"):
