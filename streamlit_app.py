@@ -97,8 +97,16 @@ st.markdown("""<style>
 
 if "play" not in st.session_state:
     st.session_state.play = None
+if "made" not in st.session_state:
+    st.session_state.made = {}  # games made in this browser session (backup if the disk is reset)
 
 games = list_games()
+on_disk = {gid for gid, _ in games}
+games = [(gid, g) for gid, g in st.session_state.made.items() if gid not in on_disk][::-1] + games
+
+if st.session_state.get("flash"):
+    st.success(st.session_state.pop("flash"))
+    st.balloons()
 make_tab, play_tab = st.tabs(["Make a game", f"Play a game ({len(games)})"])
 
 with make_tab:
@@ -165,10 +173,14 @@ with make_tab:
             else:
                 game["teacher_input"] = info
                 game_id = f"{slug(topic)}-{int(time.time())}"
-                (GAMES_DIR / f"{game_id}.json").write_text(json.dumps(game, indent=2, ensure_ascii=False))
+                try:
+                    (GAMES_DIR / f"{game_id}.json").write_text(json.dumps(game, indent=2, ensure_ascii=False))
+                except OSError:
+                    pass  # still playable from this session
+                st.session_state.made[game_id] = game
                 st.session_state.play = game_id
-                st.success(f"Your game \"{game['title']}\" is ready. Open the Play a game tab.")
-                st.balloons()
+                st.session_state.flash = f"Your game \"{game['title']}\" is ready. Open the Play a game tab to play it."
+                st.rerun()  # reload so the Play tab lists the new game
 
 with play_tab:
     if not games:
