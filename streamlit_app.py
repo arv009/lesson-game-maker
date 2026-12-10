@@ -60,7 +60,6 @@ def game_page(game_id: str, game: dict) -> str:
   <div class="hud-title">{title}</div>
   <div class="progress"><div class="bar" id="progress"></div></div>
   <div id="scores" class="scores"></div>
-  <button id="voice" class="toggle on">Voice: On</button>
   <button id="mute" class="toggle on">Sound: On</button>
 </header>
 <main id="stage" class="stage"></main>
