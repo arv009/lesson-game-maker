@@ -110,7 +110,7 @@ def find_image(query: str, exclude: set | None = None) -> dict | None:
 def add_images(game: dict) -> dict:
     """Resolves every `image_query` in the game into a real photo, never repeating one."""
     targets = [game]  # cover
-    targets += [lvl["lesson_card"] for lvl in game.get("levels", [])]
+    targets += game.get("chapters", [])
     targets.append(game.get("boss", {}))
     with ThreadPoolExecutor(max_workers=3) as pool:
         options = list(pool.map(lambda t: _candidates(t.get("image_query", "")), targets))

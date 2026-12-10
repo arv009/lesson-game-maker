@@ -1,8 +1,15 @@
 # Lesson Game Maker
 
-Turn any lesson into a classroom game. The teacher answers a few questions,
-Claude researches the topic on the web, and the app builds a story-driven game:
-lesson cards, level challenges, a matching round, a boss battle, badges and reflection.
+Turn any lesson into an interactive story game that teaches. The teacher answers a few
+questions, Claude researches the topic on the web, and the app writes a story where the
+student is the hero and a guide character teaches them one idea at a time:
+
+- **Chapters of story beats**: the narrator moves the plot, the guide teaches a new idea with
+  an everyday example (added to the hero's field journal), then the story asks a question about it.
+- **Learning, not just testing**: a wrong answer makes the guide re-teach the idea and the
+  student tries again for half points. Each chapter ends with a "What you learned" recap.
+- **Climax and ending**: a field journal review, a boss battle on everything learned,
+  the story's ending, and the big ideas from the lesson.
 
 - **Real photos** from Wikipedia / Wikimedia Commons (free licenses, credited on screen)
 - **Narrator voice** that reads the story, lessons, questions and feedback using the most

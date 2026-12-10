@@ -77,10 +77,17 @@ def answer_key_md(g: dict) -> str:
                          for i, c in enumerate(items, 1))
     parts = [f"**Grade:** {g['grade_level']} | **Subject:** {g['subject']}",
              "#### How to run it", g["teacher_notes"]]
-    for n, lvl in enumerate(g["levels"], 1):
+    if g.get("guide"):
+        parts.append(f"**Guide character:** {g['guide']['name']}, {g['guide']['role']}")
+    for n, ch in enumerate(g.get("chapters", []), 1):
+        taught = "; ".join(b["key_term"] or b["text"] for b in ch["beats"] if b["kind"] == "lesson")
+        parts += [f"#### Chapter {n}: {ch['title']}", f"*{ch['objective']}*  \n**Taught:** {taught}",
+                  qs([b for b in ch["beats"] if b["kind"] == "question"]), "**Recap:** " + " ".join(ch["recap"])]
+    for n, lvl in enumerate(g.get("levels", []), 1):  # games made before the story format
         parts += [f"#### Level {n}: {lvl['name']}", qs(lvl["challenges"])]
     parts += ["#### Matching round", "\n".join(f"- **{p['term']}**: {p['definition']}" for p in g["matching_round"]),
               f"#### Boss battle: {g['boss']['name']}", qs(g["boss"]["challenges"]),
+              "#### Key takeaways", "\n".join(f"- {t}" for t in g.get("key_takeaways", [])),
               "#### Reflection questions", "\n".join(f"- {q}" for q in g["reflection_questions"])]
     if g.get("sources"):
         parts += ["#### Sources", "\n".join(f"- [{s['title']}]({s['url']})" for s in g["sources"])]
@@ -161,8 +168,8 @@ if st.session_state.view == "make":
         theme = st.selectbox("Game theme / story setting", ["Space mission", "Jungle expedition", "Pirate treasure hunt",
                                                             "Superhero academy", "Fantasy kingdom quest", "Detective mystery", "Let the AI choose"])
         c1, c2, c3 = st.columns(3)
-        num_levels = c1.number_input("Number of levels", 2, 6, 3)
-        questions_per_level = c2.number_input("Questions per level", 3, 8, 4)
+        num_levels = c1.number_input("Number of chapters", 2, 6, 3)
+        questions_per_level = c2.number_input("Questions per chapter", 2, 6, 3)
         duration = c3.number_input("Class time (minutes)", 10, 120, 30)
         do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
         submitted = st.form_submit_button("Make my game", type="primary", use_container_width=True)

@@ -3,7 +3,7 @@
 Step 1 - research: Claude searches the web for accurate, grade-appropriate
          facts, examples and common misconceptions about the lesson.
 Step 2 - design:   Claude turns the teacher's input + research notes into a
-         game (levels, challenges, matching round, boss battle) as JSON that
+         story game (chapters that teach then check, matching round, boss) as JSON that
          matches the Pydantic schema below.
 """
 
@@ -36,18 +36,37 @@ class Challenge(Strict):
     explanation: str
 
 
-class LessonCard(Strict):
-    heading: str
-    key_points: List[str]
-    fun_fact: str
-    image_query: str  # 2-4 word search for a real photo, e.g. "leaf chloroplast microscope"
+class Beat(Strict):
+    """One step of a chapter. Story and lesson beats teach; question beats check understanding.
+
+    Fields that do not apply to a beat's kind are "" (or [] for choices).
+    """
+    kind: Literal["story", "lesson", "question"]
+    speaker: str  # "Narrator", or the guide's name for lesson beats and question set-ups
+    text: str  # story: what happens next; lesson: the guide teaches one idea; question: the story moment that leads to the question
+    key_term: str  # lesson: the term being taught (else "")
+    example: str  # lesson: a concrete, relatable example (else "")
+    question_type: Literal["multiple_choice", "true_false", "fill_blank", "none"]
+    question: str
+    choices: List[str]
+    answer: str
+    hint: str
+    explanation: str  # why the answer is right - the guide re-teaches with this if the student misses
+    success_text: str  # question: how the story moves on when the student answers correctly
 
 
-class Level(Strict):
-    name: str
+class Chapter(Strict):
+    title: str
     objective: str
-    lesson_card: LessonCard
-    challenges: List[Challenge]
+    image_query: str  # 2-4 word search for a real photo of what this chapter teaches
+    beats: List[Beat]
+    recap: List[str]  # "What you learned" - 2-4 short sentences
+
+
+class Guide(Strict):
+    name: str
+    role: str  # e.g. "a retired astronaut", "a wise old mango tree"
+    greeting: str  # first words to the student
 
 
 class Pair(Strict):
@@ -60,6 +79,7 @@ class Boss(Strict):
     taunt: str
     image_query: str
     challenges: List[Challenge]
+    defeat_text: str  # what happens in the story when the boss is beaten
 
 
 class Source(Strict):
@@ -72,12 +92,15 @@ class Game(Strict):
     tagline: str
     image_query: str  # cover photo search
     story_intro: str
+    guide: Guide
     subject: str
     grade_level: str
     learning_objectives: List[str]
-    levels: List[Level]
+    chapters: List[Chapter]
     matching_round: List[Pair]
     boss: Boss
+    story_ending: str
+    key_takeaways: List[str]
     reflection_questions: List[str]
     teacher_notes: str
     sources: List[Source]
@@ -113,8 +136,8 @@ def describe_request(info: dict) -> str:
         ("curriculum", "Curriculum or standard"),
         ("theme", "Game theme / setting"),
         ("difficulty", "Difficulty"),
-        ("num_levels", "Number of levels"),
-        ("questions_per_level", "Questions per level"),
+        ("num_levels", "Number of chapters"),
+        ("questions_per_level", "Question beats per chapter"),
         ("play_mode", "Play mode"),
         ("duration", "Class time available (minutes)"),
         ("language", "Language of the game"),
@@ -185,34 +208,52 @@ def research_lesson(info: dict) -> tuple[str, list[dict]]:
 # --------------------------------------------------------------------------
 # Step 2: design the game
 # --------------------------------------------------------------------------
-GAME_DESIGNER_SYSTEM = """You are an expert teacher and educational game designer.
-You turn lessons into fun, accurate games that a teacher can run in class.
+GAME_DESIGNER_SYSTEM = """You are an expert teacher, storyteller and educational game designer.
+You turn lessons into story games that TEACH students as the story unfolds, then check
+that they understood. It should feel like an interactive storybook, not a quiz.
 
-Rules for the game you design:
+The student is the hero. A friendly guide character travels with them and teaches them.
+
+How every chapter works (one chapter per requested level):
+- Beat 1 is a "story" beat: the narrator sets the scene and the problem the hero must solve.
+- Then "lesson" beats: the guide teaches ONE idea per beat inside the story. Explain it simply,
+  give the key_term and a concrete example the students can picture from daily life.
+  The story gives the reason to learn it (to open the gate, fix the ship, save the village).
+- Then a "question" beat about what was JUST taught: text is the story moment that needs the
+  knowledge ("The door will only open for someone who knows..."), then the question.
+  success_text continues the story when they get it right.
+- Keep alternating: story, lesson, lesson, question, story, lesson, question...
+- Never ask about anything that was not taught earlier in the game.
+- Use exactly the requested number of question beats per chapter, with 1-2 lesson beats
+  before each question and a story beat every few beats to move the plot along.
+- recap: 2-4 short sentences of what the chapter taught.
+
+Rules:
 - Every fact must be correct and match the research notes and the teacher's notes.
-- Write for the stated grade level: short sentences, familiar words, friendly tone.
-- Wrap the lesson in a story that fits the requested theme. Each level is a stage of the story.
-- Each level teaches first (lesson_card with 3-5 key points) and then tests with challenges.
-- Mix challenge types: mostly multiple_choice, plus some true_false and fill_blank.
-- multiple_choice: exactly 4 choices; the answer is copied exactly from the choices.
+- Write for the stated grade level: short sentences, familiar words, warm and exciting tone.
+  Each beat's text is 1-4 sentences. Use the guide's name as speaker on lesson beats.
+- Beats that are not questions use question_type "none", question "", choices [], answer "",
+  hint "", explanation "", success_text "". Story beats also use key_term "" and example "".
+- Question beats: key_term "" and example "".
+- multiple_choice: exactly 4 choices and the answer is copied exactly from the choices.
 - true_false: choices are exactly ["True", "False"]; the answer is "True" or "False".
 - fill_blank: the question contains "____"; choices is []; the answer is one short word or phrase.
-- Wrong choices should reflect real misconceptions, not silly jokes.
-- Hints nudge without giving the answer. Explanations say WHY the answer is right in 1-2 sentences.
-- Build later levels on earlier ones and raise difficulty gradually.
-- matching_round: 5-6 key term/definition pairs.
-- boss: a themed villain whose challenges are the hardest, mixed-review questions (4-5 of them).
-- reflection_questions: 2-3 open questions for class discussion after the game.
+- Wrong choices reflect real misconceptions. Hints nudge without giving the answer.
+- explanation: the guide re-teaches the idea in 1-2 sentences, so a student who missed it learns it.
+- matching_round: 5-6 key term/definition pairs from the lessons (the hero's field journal).
+- boss: the villain of the story, faced at the climax. 4-5 mixed-review challenges on what was
+  taught (type multiple_choice, true_false or fill_blank). defeat_text tells how the hero wins.
+- story_ending: 2-4 sentences that wrap up the story and celebrate what the hero learned.
+- key_takeaways: 3-5 one-sentence big ideas from the whole lesson.
+- reflection_questions: 2-3 open questions for class discussion.
 - teacher_notes: how to run the game in the given class time and play mode, and what to discuss after.
 - Write all student-facing text in the requested language.
-- Never use emoji anywhere in the game. Plain words only.
-- image_query fields are short searches (2-4 plain words) for a REAL photograph on Wikipedia
-  that shows the actual thing being taught (e.g. "leaf stomata microscope", "Andres Bonifacio",
-  "fraction pizza slices"). The cover shows the topic itself. The boss image_query should be
-  a real-world thing that fits the villain (e.g. "smog city", "volcano eruption", "storm clouds").
-- Write the story, lesson cards and questions so they sound natural when read aloud by a narrator:
-  short sentences, no symbols, no abbreviations.
-- Make it feel exciting: high stakes in the story, energetic level names, a dramatic boss."""
+- Never use emoji anywhere. Plain words only. Write so it sounds natural read aloud:
+  no symbols or abbreviations.
+- image_query fields are short searches (2-4 plain words) for a REAL photograph on Wikipedia of
+  the actual thing being taught (e.g. "leaf stomata microscope", "Andres Bonifacio",
+  "fraction pizza slices"). The cover shows the topic. The boss image_query is a real-world
+  thing that fits the villain (e.g. "smog city", "volcano eruption", "storm clouds")."""
 
 
 def design_game(info: dict, research_notes: str, sources: list[dict]) -> dict:

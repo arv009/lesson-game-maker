@@ -128,7 +128,8 @@ function renderScores() {
   const el = document.getElementById('scores');
   el.innerHTML = state.teams.map((t, i) =>
     `<span class="pill ${TEAM_MODE && i === state.turn ? 'turn' : ''}">${esc(t.name)} <b data-team="${i}">${t.shown ?? t.score}</b></span>`
-  ).join('') + (state.streak >= 2 ? `<span class="pill streak">${ICON.flame} Streak ${state.streak}</span>` : '');
+  ).join('') + (typeof journal !== 'undefined' && journal.length ? `<span class="pill">Journal ${journal.length}</span>` : '')
+    + (state.streak >= 2 ? `<span class="pill streak">${ICON.flame} Streak ${state.streak}</span>` : '');
 }
 function addPoints(teamIdx, pts, label = '') {
   const t = state.teams[teamIdx];
@@ -148,10 +149,11 @@ function addPoints(teamIdx, pts, label = '') {
   setTimeout(() => pop.remove(), 1300);
 }
 function banner(text, cls = '') {
+  document.querySelectorAll(`.banner.${cls || 'plain'}`).forEach(x => x.remove());
   const b = document.createElement('div');
-  b.className = `banner ${cls}`; b.textContent = text;
+  b.className = `banner ${cls || 'plain'}`; b.textContent = text;
   document.body.appendChild(b);
-  setTimeout(() => b.remove(), 1400);
+  setTimeout(() => b.remove(), cls === 'journal' ? 2000 : 1400);
 }
 function advance() {
   state.step++;
@@ -173,82 +175,143 @@ async function countdown() {
   await sleep(500); o.remove();
 }
 
+// ---------- story data ----------
+// Older saved games used "levels" (lesson card + questions). Turn them into story chapters.
+function toChapters(game) {
+  if (game.chapters) return game.chapters;
+  return (game.levels || []).map(l => ({
+    title: l.name, objective: l.objective, image: l.lesson_card.image,
+    beats: [
+      ...l.lesson_card.key_points.map((p, i) => ({kind: 'lesson', speaker: 'Guide', text: p,
+        key_term: i === 0 ? l.lesson_card.heading : '', example: i === l.lesson_card.key_points.length - 1 ? l.lesson_card.fun_fact : ''})),
+      ...l.challenges.map(c => ({kind: 'question', speaker: 'Narrator', text: '', question_type: c.type, ...c, success_text: ''})),
+    ],
+    recap: l.lesson_card.key_points.slice(0, 3),
+  }));
+}
+const CHAPTERS = toChapters(G);
+const GUIDE = G.guide || {name: 'Your guide', role: 'a friendly teacher', greeting: ''};
+const journal = []; // key terms the hero has learned
+
+const voiceFor = speaker => speaker === GUIDE.name ? {pitch: 1.12, rate: 0.98} : {pitch: 1.0, rate: 0.94};
+function avatar(speaker) {
+  const isGuide = speaker === GUIDE.name;
+  const initials = String(speaker || 'N').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  return `<div class="speaker ${isGuide ? 'guide' : 'narrator'}"><span class="avatar">${esc(initials)}</span>
+    <span><b>${esc(speaker || 'Narrator')}</b>${isGuide ? `<small>${esc(GUIDE.role)}</small>` : ''}</span></div>`;
+}
+function toQuestion(b) {
+  return {type: b.question_type || b.type, question: b.question, choices: b.choices || [], answer: b.answer,
+    hint: b.hint, explanation: b.explanation, success_text: b.success_text || '', setup: b.text, speaker: b.speaker};
+}
+
 // ---------- flow ----------
 function start() {
-  const levelQs = G.levels.reduce((n, l) => n + l.challenges.length, 0);
-  state.totalSteps = levelQs + G.levels.length + 1 + G.boss.challenges.length;
+  const beats = CHAPTERS.reduce((n, c) => n + c.beats.length, 0);
+  state.totalSteps = beats + CHAPTERS.length + 1 + G.boss.challenges.length;
   const teamInputs = TEAM_MODE
     ? `<div class="teams-setup"><h3>Name your teams</h3>${Array.from({length: G.num_teams || 2}, (_, i) =>
         `<input class="team-name" value="Team ${i + 1}" maxlength="20">`).join('')}</div>`
     : `<div class="teams-setup"><h3>Enter your name, hero</h3><input class="team-name" value="" placeholder="Your name" maxlength="20"></div>`;
   screen(`
     <div class="hero">${photo(G.image, 'cover')}
-      <div class="hero-text"><div class="kicker">A ${esc(G.subject)} adventure for ${esc(G.grade_level)}</div>
+      <div class="hero-text"><div class="kicker">A ${esc(G.subject)} story for ${esc(G.grade_level)}</div>
       <h1>${esc(G.title)}</h1><p class="tagline">${esc(G.tagline)}</p></div></div>
-    <div class="story">${esc(G.story_intro)}</div>
-    <div class="objectives"><h3>Your mission: by the end you will be able to</h3>
+    <div class="storybook"><p>${esc(G.story_intro)}</p></div>
+    ${G.guide ? `<div class="meet-guide">${avatar(GUIDE.name)}<p>"${esc(GUIDE.greeting)}"</p></div>` : ''}
+    <div class="objectives"><h3>On this adventure you will learn to</h3>
       <ul>${G.learning_objectives.map(o => `<li>${esc(o)}</li>`).join('')}</ul></div>
-    <div class="rules"><span>${ICON.star} 100 points per right answer</span><span>${ICON.bolt} Speed bonus</span>
-      <span>${ICON.flame} Streak combos</span><span>${ICON.crown} Boss questions pay double</span></div>
+    <div class="rules"><span>${ICON.star} Learn, then prove it</span><span>${ICON.bolt} Fast answers earn bonus points</span>
+      <span>${ICON.flame} Streak combos</span><span>${ICON.check} Missed it? Your guide re-teaches and you try again</span></div>
     ${teamInputs}
     <div id="hof-preview"></div>
-    <button class="btn primary big" id="go">Start the adventure</button>`, 'title-screen');
+    <button class="btn primary big" id="go">Begin the story</button>`, 'title-screen');
   loadHallOfFame().then(list => {
     if (list.length) document.getElementById('hof-preview').innerHTML =
       `<p class="muted">Score to beat: <b>${list[0].score}</b> by ${esc(list[0].name)}</p>`;
   });
-  lastLine = {text: `${G.title}. ${G.story_intro}`, opts: {}};
+  lastLine = {text: `${G.title}. ${G.story_intro} ${G.guide ? GUIDE.name + ' says: ' + GUIDE.greeting : ''}`, opts: {}};
   document.getElementById('go').onclick = () => {
     state.teams = [...document.querySelectorAll('.team-name')].map((i, n) =>
-      ({name: i.value.trim() || (TEAM_MODE ? `Team ${n + 1}` : 'Player'), score: 0}));
+      ({name: i.value.trim() || (TEAM_MODE ? `Team ${n + 1}` : 'Hero'), score: 0}));
     sfx.click();
-    showLevel(0);
+    showChapter(0);
   };
 }
 
-function showLevel(li) {
-  if (li >= G.levels.length) return showMatching();
-  const L = G.levels[li], c = L.lesson_card;
-  state.levelPerfect[li] = true;
+function showChapter(ci) {
+  if (ci >= CHAPTERS.length) return showMatching();
+  const C = CHAPTERS[ci];
+  state.levelPerfect[ci] = true;
   screen(`
-    <div class="level-tag">Level ${li + 1} of ${G.levels.length}</div>
-    <h2 class="level-name">${esc(L.name)}</h2>
-    <p class="muted">Goal: ${esc(L.objective)}</p>
-    <div class="lesson-card ${c.image ? 'with-photo' : ''}">
-      ${photo(c.image)}
-      <div><h3>${esc(c.heading)}</h3>
-      <ul>${c.key_points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
-      <div class="fun-fact"><b>Did you know?</b> ${esc(c.fun_fact)}</div></div>
+    <div class="chapter-card">
+      ${photo(C.image, 'chapter-photo')}
+      <div class="level-tag">Chapter ${ci + 1} of ${CHAPTERS.length}</div>
+      <h2 class="level-name">${esc(C.title)}</h2>
+      <p class="muted">In this chapter: ${esc(C.objective)}</p>
     </div>
-    <button class="btn primary big" id="ready">I'm ready for the challenge</button>`);
-  const intro = `Level ${li + 1}. ${L.name}. ${c.heading}. ${c.key_points.join(' ')} Did you know? ${c.fun_fact}`;
-  narrate(li === 0 ? `${G.story_intro} ${intro}` : intro);
-  document.getElementById('ready').onclick = async () => {
-    sfx.click(); Narrator.stop(); advance();
-    await countdown();
-    askQuestions(L.challenges, 0, () => levelComplete(li), {label: `Level ${li + 1}`, levelIndex: li});
-  };
+    <button class="btn primary big" id="read">Start the chapter</button>`);
+  narrate(`${ci === 0 ? G.story_intro + ' ' : ''}Chapter ${ci + 1}. ${C.title}.`);
+  document.getElementById('read').onclick = () => { sfx.click(); Narrator.stop(); playBeat(ci, 0); };
 }
 
-function levelComplete(li) {
-  const perfect = state.levelPerfect[li];
-  if (perfect) { sfx.win(); TEAM_MODE ? state.teams.forEach((_, i) => addPoints(i, 200, 'Perfect level')) : addPoints(0, 200, 'Perfect level'); }
+function playBeat(ci, bi) {
+  const C = CHAPTERS[ci];
+  if (bi >= C.beats.length) return chapterComplete(ci);
+  const b = C.beats[bi];
+  const next = () => { Narrator.stop(); playBeat(ci, bi + 1); };
+  const header = `<div class="beat-top"><span class="level-tag">Chapter ${ci + 1}: ${esc(C.title)}</span>
+    <span class="beat-dots">${C.beats.map((_, i) => `<i class="${i < bi ? 'done' : i === bi ? 'now' : ''}"></i>`).join('')}</span></div>`;
+
+  if (b.kind === 'question') {
+    advance();
+    return askOne(toQuestion(b), {label: `Chapter ${ci + 1}`, levelIndex: ci, teach: true, header}, next);
+  }
+  advance();
+  if (b.kind === 'lesson') {
+    const isNew = b.key_term && !journal.some(j => j.term === b.key_term);
+    if (isNew) journal.push({term: b.key_term, text: b.text});
+    screen(`${header}
+      ${avatar(b.speaker || GUIDE.name)}
+      <div class="lesson-beat pop">
+        ${b.key_term ? `<div class="new-idea">New idea: <b>${esc(b.key_term)}</b></div>` : ''}
+        <p class="beat-text">${esc(b.text)}</p>
+        ${b.example ? `<div class="example"><b>For example:</b> ${esc(b.example)}</div>` : ''}
+      </div>
+      <button class="btn primary big" id="cont">Got it</button>`, 'lesson-screen');
+    if (isNew) setTimeout(() => { banner(`Added to your journal: ${b.key_term}`, 'journal'); renderScores(); }, 300);
+    narrate(`${b.key_term ? b.key_term + '. ' : ''}${b.text} ${b.example ? 'For example, ' + b.example : ''}`, voiceFor(b.speaker || GUIDE.name));
+  } else {
+    screen(`${header}
+      ${avatar(b.speaker || 'Narrator')}
+      <div class="storybook pop"><p>${esc(b.text)}</p></div>
+      <button class="btn primary big" id="cont">Continue</button>`, 'story-screen');
+    narrate(b.text, voiceFor(b.speaker || 'Narrator'));
+  }
+  const btn = document.getElementById('cont');
+  btn.focus();
+  btn.onclick = () => { sfx.click(); next(); };
+}
+
+function chapterComplete(ci) {
+  const C = CHAPTERS[ci];
+  const perfect = state.levelPerfect[ci];
+  if (perfect) { sfx.win(); state.teams.forEach((_, i) => addPoints(i, 200, 'Perfect chapter')); }
   screen(`
     <div class="medal ${perfect ? 'gold' : ''}">${perfect ? ICON.star : ICON.check}</div>
-    <h2>Level ${li + 1} complete!</h2>
-    <p class="big-line">${perfect ? 'Perfect level! Every answer right. Bonus 200 points!' : 'Nice work! Keep going.'}</p>
-    <button class="btn primary big" id="nxt">${li + 1 < G.levels.length ? 'Next level' : 'To the Matching Round'}</button>`);
-  narrate(perfect ? `Perfect level! You earned a 200 point bonus.` : `Level ${li + 1} complete. Nice work!`);
-  document.getElementById('nxt').onclick = () => showLevel(li + 1);
+    <h2>Chapter ${ci + 1} complete!</h2>
+    ${perfect ? '<p class="big-line">Every answer right on the first try. Bonus 200 points!</p>' : ''}
+    <div class="recap"><h3>What you learned</h3><ul>${C.recap.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+    <button class="btn primary big" id="nxt">${ci + 1 < CHAPTERS.length ? 'Next chapter' : 'Open your field journal'}</button>`);
+  narrate(`Chapter ${ci + 1} complete! ${perfect ? 'Perfect chapter, 200 bonus points. ' : ''}Here is what you learned. ${C.recap.join(' ')}`);
+  document.getElementById('nxt').onclick = () => { Narrator.stop(); showChapter(ci + 1); };
 }
 
-// ---------- questions ----------
+// ---------- one question (chapters teach and retry; the boss uses rematches) ----------
 let timerId;
-function askQuestions(list, qi, done, opts) {
-  if (qi >= list.length) return done();
-  const q = list[qi];
+function askOne(q, opts, onDone) {
   const t0 = Date.now();
-  let hintUsed = false, locked = false;
+  let hintUsed = false, tries = 0, locked = false;
   const letters = 'ABCD';
   const shown = q.type === 'true_false' ? q.choices : shuffle(q.choices);
 
@@ -259,19 +322,20 @@ function askQuestions(list, qi, done, opts) {
       }</div>`;
 
   screen(`
-    ${opts.boss ? bossHeader() : ''}
+    ${opts.boss ? bossHeader() : opts.header || ''}
+    ${q.setup ? `${avatar(q.speaker || 'Narrator')}<div class="storybook small"><p>${esc(q.setup)}</p></div>` : ''}
     <div class="q-top">
-      <span class="level-tag">${esc(opts.label)}: question ${qi + 1} of ${list.length}${q.retry ? ' (rematch)' : ''}</span>
+      <span class="level-tag">${esc(opts.label)}${opts.boss ? `: question ${opts.num} of ${opts.of}` : ': check your understanding'}${q.retry ? ' (rematch)' : ''}</span>
       ${TEAM_MODE ? `<span class="turn-tag">${esc(team().name)}'s turn</span>` : ''}
     </div>
     <div class="timebar"><div id="timebar"></div></div>
     <h2 class="question">${esc(q.question).replace(/_{3,}/g, '<span class="blank">______</span>')}</h2>
     ${answerUI}
     <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
-    <div id="feedback"></div>`, opts.boss ? 'boss-fight' : '');
+    <div id="feedback"></div>`, opts.boss ? 'boss-fight' : 'question-screen');
 
   const spokenChoices = q.type === 'multiple_choice' ? ' ' + shown.map((c, i) => `${letters[i]}. ${c}.`).join(' ') : q.type === 'true_false' ? ' True or false?' : '';
-  narrate((TEAM_MODE ? `${team().name}, this one is yours. ` : '') + q.question + spokenChoices, opts.boss ? {rate: 0.95} : {});
+  narrate((q.setup ? q.setup + ' ' : '') + (TEAM_MODE ? `${team().name}, this one is yours. ` : '') + q.question + spokenChoices, opts.boss ? {rate: 0.95} : {});
 
   const bar = document.getElementById('timebar');
   clearInterval(timerId);
@@ -284,36 +348,63 @@ function askQuestions(list, qi, done, opts) {
     if (!left) clearInterval(timerId);
   }, 100);
 
-  document.getElementById('hint').onclick = e => {
+  const hintBtn = document.getElementById('hint');
+  function showHint() {
     hintUsed = true; state.hintsUsed++;
-    e.target.outerHTML = `<div class="hint"><b>Hint:</b> ${esc(q.hint)}</div>`;
-    narrate(`Hint. ${q.hint}`);
-  };
+    document.getElementById('hint')?.replaceWith(Object.assign(document.createElement('div'),
+      {className: 'hint', innerHTML: `<b>Hint:</b> ${esc(q.hint)}`}));
+  }
+  hintBtn.onclick = () => { showHint(); narrate(`Hint. ${q.hint}`); };
 
   function finish(isRight, picked) {
-    if (locked) return; locked = true;
+    if (locked) return;
+    tries++;
+    const who = state.turn;
+    const canRetry = opts.teach && !isRight && tries === 1;
+    const fb = document.getElementById('feedback');
+
+    if (canRetry) {
+      // The guide re-teaches, then the student tries again for half points.
+      state.streak = 0; sfx.wrong();
+      if (opts.levelIndex !== undefined) state.levelPerfect[opts.levelIndex] = false;
+      document.querySelector('.panel').classList.add('shake');
+      setTimeout(() => document.querySelector('.panel')?.classList.remove('shake'), 400);
+      document.querySelectorAll('.choice').forEach(b => { if (b.dataset.c === picked) { b.classList.add('wrong'); b.disabled = true; } });
+      const blank = document.getElementById('blank');
+      if (blank) { blank.classList.add('wrong'); blank.select(); }
+      if (!hintUsed) showHint();
+      fb.innerHTML = `<div class="feedback teach pop">${avatar(GUIDE.name)}
+        <p><b>Not quite, but let's figure it out together.</b> ${esc(q.explanation)}</p>
+        <p class="muted">Try again for half points.</p></div>`;
+      narrate(`Not quite, but let's figure it out together. ${q.explanation} Try again.`, voiceFor(GUIDE.name));
+      return;
+    }
+
+    locked = true;
     clearInterval(timerId);
     const secs = (Date.now() - t0) / 1000;
-    const who = state.turn;
     state.answered++;
-    let gained = 0, speed = 0;
+    let gained = 0;
     if (isRight) {
-      state.correct++; state.streak++; state.bestStreak = Math.max(state.bestStreak, state.streak);
-      speed = Math.max(0, Math.round(50 * (1 - secs / QUESTION_TIME)));
-      const streakBonus = Math.min(100, 25 * (state.streak - 1));
-      gained = 100 + speed + streakBonus;
-      if (hintUsed) gained = Math.round(gained / 2);
-      if (opts.boss) gained *= 2;
-      addPoints(who, gained, speed >= 25 ? 'Speed bonus!' : state.streak >= 3 ? `Streak x${state.streak}` : '');
+      state.correct++;
+      if (tries === 1) {
+        state.streak++; state.bestStreak = Math.max(state.bestStreak, state.streak);
+        const speed = Math.max(0, Math.round(50 * (1 - secs / QUESTION_TIME)));
+        gained = 100 + speed + Math.min(100, 25 * (state.streak - 1));
+        if (hintUsed) gained = Math.round(gained / 2);
+        if (opts.boss) gained *= 2;
+        addPoints(who, gained, speed >= 25 ? 'Speed bonus!' : state.streak >= 3 ? `Streak x${state.streak}` : '');
+        if (state.streak >= 3) setTimeout(() => { sfx.combo(); banner(state.streak >= 5 ? `UNSTOPPABLE! ${state.streak} IN A ROW` : `COMBO x${state.streak}`, 'combo'); }, 250);
+      } else {
+        gained = 50;
+        addPoints(who, gained, 'You learned it!');
+      }
       sfx.right();
-      if (state.streak >= 3) setTimeout(() => { sfx.combo(); banner(state.streak >= 5 ? `UNSTOPPABLE! ${state.streak} IN A ROW` : `COMBO x${state.streak}`, 'combo'); }, 250);
     } else {
       if (state.streak >= 3) banner('Streak broken!', 'broken');
       state.streak = 0; sfx.wrong();
       if (opts.levelIndex !== undefined) state.levelPerfect[opts.levelIndex] = false;
       document.querySelector('.panel').classList.add('shake');
-      // Missed boss questions come back once, so students get a rematch.
-      if (opts.boss && !q.retry) list.push({...q, retry: true});
     }
     if (opts.onResult) opts.onResult(isRight);
 
@@ -324,26 +415,29 @@ function askQuestions(list, qi, done, opts) {
       else if (b.dataset.c === picked) b.classList.add('wrong');
     });
     const blank = document.getElementById('blank');
-    if (blank) { blank.disabled = true; blank.classList.add(isRight ? 'right' : 'wrong'); }
+    if (blank) { blank.disabled = true; blank.classList.remove('wrong'); blank.classList.add(isRight ? 'right' : 'wrong'); }
 
-    const fb = document.getElementById('feedback');
+    const story = isRight && q.success_text ? `<p class="story-next">${esc(q.success_text)}</p>` : '';
     fb.innerHTML = `
       <div class="feedback ${isRight ? 'good' : 'bad'} pop">
-        <h3>${isRight ? `Correct! +${gained} points` : `Not quite. The answer is: <b>${esc(q.answer)}</b>`}</h3>
+        <h3>${isRight ? `${tries === 1 ? 'Correct!' : 'You got it!'} +${gained} points` : `The answer is: <b>${esc(q.answer)}</b>`}</h3>
         <p>${esc(q.explanation)}</p>
+        ${story}
         ${!isRight && opts.boss && !q.retry ? '<p class="muted">This question will come back for a rematch.</p>' : ''}
-        <button class="btn primary" id="next">Next</button>
+        <button class="btn primary" id="next">Continue</button>
       </div>`;
-    narrate((isRight ? ['Correct!', 'Yes! Great job.', 'That is right!', 'Excellent!'][state.correct % 4] : `Not quite. The answer is ${q.answer}.`) + ' ' + q.explanation);
+    const praise = ['Correct!', 'Yes! Great job.', 'That is right!', 'Excellent!'][state.correct % 4];
+    narrate(isRight ? `${tries === 1 ? praise : 'You got it!'} ${q.success_text || q.explanation}`
+                    : `The answer is ${q.answer}. ${q.explanation}`);
     if (opts.boss) {
       document.querySelector('.boss-header').outerHTML = bossHeader(isRight ? 'hit' : 'laugh');
       if (isRight) sfx.hit();
     }
     if (TEAM_MODE) state.turn = (state.turn + 1) % state.teams.length;
-    renderScores(); if (!q.retry) advance();
+    renderScores();
     const nextBtn = document.getElementById('next');
     nextBtn.focus();
-    nextBtn.onclick = () => { nextBtn.disabled = true; Narrator.stop(); askQuestions(list, qi + 1, done, opts); };
+    nextBtn.onclick = () => { nextBtn.disabled = true; Narrator.stop(); onDone(isRight); };
   }
 
   document.querySelectorAll('.choice').forEach(b =>
@@ -359,6 +453,17 @@ function askQuestions(list, qi, done, opts) {
   }
 }
 
+// Boss battle: a list of questions; misses come back once as a rematch.
+function askQuestions(list, qi, done, opts) {
+  if (qi >= list.length) return done();
+  const q = list[qi];
+  askOne(q, {...opts, num: qi + 1, of: list.length}, isRight => {
+    if (!isRight && !q.retry) list.push({...q, retry: true});
+    if (!q.retry) advance();
+    askQuestions(list, qi + 1, done, opts);
+  });
+}
+
 // ---------- matching round ----------
 function showMatching() {
   const pairs = G.matching_round;
@@ -368,15 +473,15 @@ function showMatching() {
   const terms = shuffle(pairs.map((p, i) => ({i, text: p.term})));
   const defs = shuffle(pairs.map((p, i) => ({i, text: p.definition})));
   screen(`
-    <div class="level-tag">Bonus round</div>
-    <h2>Matching Round</h2>
-    <p class="muted">Click a word, then click its meaning. 50 points per match${TEAM_MODE ? ', shared by every team' : ''}. Finish fast for a time bonus!</p>
+    <div class="level-tag">Field journal</div>
+    <h2>Fill in your field journal</h2>
+    <p class="muted">Before the final battle, review what you learned. Click a word, then click its meaning. 50 points per match${TEAM_MODE ? ', shared by every team' : ''}. Finish fast for a time bonus!</p>
     <div class="match">
       <div class="col">${terms.map(t => `<button class="tile term" data-i="${t.i}">${esc(t.text)}</button>`).join('')}</div>
       <div class="col">${defs.map(d => `<button class="tile def" data-i="${d.i}">${esc(d.text)}</button>`).join('')}</div>
     </div>
     <div id="match-done"></div>`);
-  narrate('Bonus round! Match each word to its meaning. The faster you finish, the bigger your bonus.');
+  narrate(`${GUIDE.name}: Before we face the final challenge, let's review. Match each word to its meaning.`, voiceFor(GUIDE.name));
   const award = (pts, label) => state.teams.forEach((_, i) => addPoints(i, pts, label));
   stage.querySelectorAll('.term').forEach(b => b.onclick = () => {
     if (b.classList.contains('done')) return;
@@ -396,10 +501,10 @@ function showMatching() {
         if (timeBonus) setTimeout(() => award(timeBonus, `Time bonus (${secs}s)`), 400);
         advance();
         document.getElementById('match-done').innerHTML = `
-          <div class="feedback good pop"><h3>All matched in ${secs} seconds${mistakes ? '' : ' with no mistakes'}!</h3>
+          <div class="feedback good pop"><h3>Journal complete in ${secs} seconds${mistakes ? '' : ' with no mistakes'}!</h3>
           ${timeBonus ? `<p>Time bonus: +${timeBonus}</p>` : ''}
           <button class="btn primary big danger-btn" id="boss">Face the final boss</button></div>`;
-        narrate(`All matched in ${secs} seconds! Now get ready. The final boss is waiting.`);
+        narrate(`Journal complete in ${secs} seconds! Now get ready. The final challenge is waiting.`);
         document.getElementById('boss').onclick = showBossIntro;
       }
     } else {
@@ -429,7 +534,7 @@ function showBossIntro() {
     ${photo(G.boss.image, 'boss-photo')}
     <h2 class="boss-name">${esc(G.boss.name)}</h2>
     <div class="story taunt">"${esc(G.boss.taunt)}"</div>
-    <p>Every correct answer hits the boss. Boss questions pay <b>double points</b>. Miss one and it comes back for a rematch!</p>
+    <p>Use everything you learned. Every correct answer hits the boss, and boss questions pay <b>double points</b>. Miss one and it comes back for a rematch!</p>
     <button class="btn primary big danger-btn" id="fight">Fight!</button>`, 'boss-fight');
   narrate(`${G.boss.name} appears! ${G.boss.taunt}`, {pitch: 0.7, rate: 0.9});
   document.getElementById('fight').onclick = async () => {
@@ -500,6 +605,11 @@ async function finale() {
         `<div class="badge"><div class="b-icon">${ic}</div><b>${n}</b><small>${d}</small></div>`).join('')}</div>` : ''}
     <div class="leaderboard hof"><h3>Hall of Fame</h3><ol>${hof.map(h =>
         `<li class="${entries.some(e => e.name === h.name && e.score === h.score) ? 'me' : ''}"><span>${esc(h.name)} <small>${h.accuracy}% | ${esc(h.when)}</small></span><b>${h.score}</b></li>`).join('')}</ol></div>
+    ${state.bossBeaten && G.boss.defeat_text ? `<div class="storybook"><p>${esc(G.boss.defeat_text)}</p></div>` : ''}
+    ${G.story_ending ? `<div class="storybook"><p>${esc(G.story_ending)}</p></div>` : ''}
+    ${G.key_takeaways ? `<div class="recap"><h3>The big ideas you learned</h3><ul>${G.key_takeaways.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+    ${journal.length ? `<details class="journal-list"><summary>Your field journal (${journal.length} words)</summary><dl>${
+      journal.map(j => `<dt>${esc(j.term)}</dt><dd>${esc(j.text)}</dd>`).join('')}</dl></details>` : ''}
     <div class="lesson-card"><h3>Let's talk about it</h3>
       <ol>${G.reflection_questions.map(q => `<li>${esc(q)}</li>`).join('')}</ol></div>
     ${G.sources && G.sources.length ? `<details class="sources"><summary>Sources used</summary><ul>${
@@ -510,7 +620,7 @@ async function finale() {
   if (fin) { const s = performance.now(); (function r(n) { const k = Math.min(1, (n - s) / 1500);
     fin.textContent = Math.round(state.teams[0].score * k); if (k < 1) requestAnimationFrame(r); })(s); }
   const winner = TEAM_MODE ? `${ranking[0].name} wins with ${ranking[0].score} points!` : `Your final score is ${state.teams[0].score} points.`;
-  narrate(`${state.bossBeaten ? 'Victory! You defeated ' + G.boss.name + '!' : 'The boss escaped this time.'} ${winner} Your rank is ${rank}. ${isRecord ? 'That is a new high score!' : ''}`);
+  narrate(`${state.bossBeaten ? 'Victory! ' + (G.boss.defeat_text || 'You defeated ' + G.boss.name + '!') : 'The boss escaped this time.'} ${G.story_ending || ''} ${winner} Your rank is ${rank}. ${isRecord ? 'That is a new high score!' : ''}`);
 }
 
 // ---------- confetti ----------

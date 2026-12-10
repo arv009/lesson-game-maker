@@ -15,7 +15,19 @@
   <h2>How to run it</h2>
   <p>{{ game.teacher_notes }}</p>
 
-  {% for lvl in game.levels %}
+  {% if game.guide %}<p><b>Guide character:</b> {{ game.guide.name }}, {{ game.guide.role }}</p>{% endif %}
+  {% for ch in game.chapters or [] %}
+  <h2>Chapter {{ loop.index }}: {{ ch.title }}</h2>
+  <p class="muted">{{ ch.objective }}</p>
+  <p><b>Taught:</b> {% for b in ch.beats if b.kind == 'lesson' %}{{ b.key_term or b.text }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+  <ol>
+    {% for b in ch.beats if b.kind == 'question' %}
+    <li><b>{{ b.question }}</b><br>Answer: <mark>{{ b.answer }}</mark><br><span class="muted">{{ b.explanation }}</span></li>
+    {% endfor %}
+  </ol>
+  <p><b>Recap:</b> {{ ch.recap | join(' ') }}</p>
+  {% endfor %}
+  {% for lvl in game.levels or [] %}
   <h2>Level {{ loop.index }}: {{ lvl.name }}</h2>
   <ol>
     {% for c in lvl.challenges %}
@@ -33,6 +45,9 @@
     <li><b>{{ c.question }}</b><br>Answer: <mark>{{ c.answer }}</mark><br><span class="muted">{{ c.explanation }}</span></li>
     {% endfor %}
   </ol>
+
+  {% if game.key_takeaways %}<h2>Key takeaways</h2>
+  <ul>{% for t in game.key_takeaways %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
 
   <h2>Reflection questions</h2>
   <ul>{% for q in game.reflection_questions %}<li>{{ q }}</li>{% endfor %}</ul>
