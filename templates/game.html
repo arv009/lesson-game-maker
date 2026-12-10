@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ game.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="game">
+<header class="hud">
+  <a href="/" class="home">Home</a>
+  <div class="hud-title">{{ game.title }}</div>
+  <div class="progress"><div class="bar" id="progress"></div></div>
+  <div id="scores" class="scores"></div>
+  <button id="voice" class="toggle on" title="Narrator voice">Voice: On</button>
+  <button id="mute" class="toggle on" title="Sound effects">Sound: On</button>
+</header>
+<main id="stage" class="stage"></main>
+<canvas id="confetti"></canvas>
+<script id="game-data" type="application/json">{{ game|tojson }}</script>
+<script src="{{ url_for('static', filename='game.js') }}"></script>
+</body>
+</html>

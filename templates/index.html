@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson Game Maker</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="intake">
+<header class="topbar">
+  <div class="brand">Lesson Game Maker</div>
+  <div class="sub">Tell me about your lesson. I'll research it and turn it into a game.</div>
+</header>
+
+<main class="wrap">
+  <section class="card" id="wizard">
+    <ol class="steps">
+      <li class="active" data-step="1">1. The lesson</li>
+      <li data-step="2">2. Your students</li>
+      <li data-step="3">3. The game</li>
+    </ol>
+
+    <form id="intake" autocomplete="off">
+      <!-- STEP 1 -->
+      <div class="step" data-step="1">
+        <label>What is the lesson about? <span class="req">*</span>
+          <input name="topic" required placeholder="e.g. Photosynthesis, Fractions, The Philippine Revolution">
+        </label>
+        <label>What subject is it?
+          <input name="subject" placeholder="e.g. Science, Math, Araling Panlipunan, English">
+        </label>
+        <label>What should students be able to do after the lesson?
+          <textarea name="objectives" rows="3" placeholder="e.g. Explain how plants make food; name the inputs and outputs of photosynthesis"></textarea>
+        </label>
+        <label>Key words or concepts that must be in the game
+          <input name="key_terms" placeholder="e.g. chlorophyll, glucose, carbon dioxide, stomata">
+        </label>
+        <label>Your lesson notes or textbook text <span class="opt">(optional, but makes the game match your class)</span>
+          <textarea name="lesson_notes" rows="5" placeholder="Paste your lesson plan, slides text, or textbook section here."></textarea>
+        </label>
+        <label>Curriculum or standard <span class="opt">(optional)</span>
+          <input name="curriculum" placeholder="e.g. DepEd MELC S6LT-IIa-b, Common Core 5.NF.1">
+        </label>
+      </div>
+
+      <!-- STEP 2 -->
+      <div class="step" data-step="2" hidden>
+        <label>What grade level or age are your students? <span class="req">*</span>
+          <input name="grade_level" required placeholder="e.g. Grade 6 (11-12 years old)">
+        </label>
+        <label>What do they already know, and where do they usually struggle?
+          <textarea name="prior_knowledge" rows="3" placeholder="e.g. They know plant parts. Many think plants get food from the soil."></textarea>
+        </label>
+        <label>How hard should the game be?
+          <select name="difficulty">
+            <option>Mixed (easy to hard)</option><option>Easy</option><option>Medium</option><option>Hard</option>
+          </select>
+        </label>
+        <label>Language of the game
+          <input name="language" value="English" placeholder="e.g. English, Filipino, Taglish">
+        </label>
+      </div>
+
+      <!-- STEP 3 -->
+      <div class="step" data-step="3" hidden>
+        <label>How will students play?
+          <select name="play_mode" id="play_mode">
+            <option>Individual (each student on a device)</option>
+            <option>Teams (projected on the board)</option>
+            <option>Whole class together (projected)</option>
+          </select>
+        </label>
+        <label id="teams_row" hidden>How many teams?
+          <input name="num_teams" type="number" min="2" max="6" value="2">
+        </label>
+        <label>Game theme / story setting
+          <input name="theme" list="themes" placeholder="Pick or type your own">
+          <datalist id="themes">
+            <option value="Space mission"><option value="Jungle expedition"><option value="Pirate treasure hunt">
+            <option value="Superhero academy"><option value="Fantasy kingdom quest"><option value="Detective mystery">
+          </datalist>
+        </label>
+        <div class="row">
+          <label>Number of levels
+            <input name="num_levels" type="number" min="2" max="6" value="3">
+          </label>
+          <label>Questions per level
+            <input name="questions_per_level" type="number" min="3" max="8" value="4">
+          </label>
+          <label>Class time (minutes)
+            <input name="duration" type="number" min="10" max="120" value="30">
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" name="do_research" checked> Research the topic on the web for accurate facts and sources</label>
+      </div>
+
+      <div class="nav">
+        <button type="button" class="btn ghost" id="back" hidden>Back</button>
+        <button type="button" class="btn" id="next">Next</button>
+        <button type="submit" class="btn primary" id="make" hidden>Make my game</button>
+      </div>
+      <p class="error" id="error" hidden></p>
+    </form>
+  </section>
+
+  <section class="card loading" id="loading" hidden>
+    <div class="spinner"></div>
+    <h2 id="load_msg">Researching your lesson…</h2>
+    <p class="muted">This usually takes 1–3 minutes.</p>
+  </section>
+
+  {% if games %}
+  <section class="card">
+    <h2>Your games</h2>
+    <ul class="gamelist">
+      {% for g in games %}
+      <li>
+        {% if g.thumb %}<img class="thumb" src="{{ g.thumb }}" alt="">{% else %}<span class="thumb blank"></span>{% endif %}
+        <a href="/play/{{ g.id }}" class="title">{{ g.title }}</a>
+        <span class="muted">{{ g.grade }}</span>
+        <a href="/answer-key/{{ g.id }}" class="btn small ghost">Answer key</a>
+        <button class="btn small ghost danger" onclick="delGame('{{ g.id }}', this)">Delete</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+
+<script>
+const form = document.getElementById('intake');
+const steps = [...document.querySelectorAll('.step')];
+const tabs = [...document.querySelectorAll('.steps li')];
+let cur = 1;
+
+function show(n) {
+  n = Math.max(1, Math.min(3, n));
+  cur = n;
+  steps.forEach(s => s.hidden = +s.dataset.step !== n);
+  tabs.forEach(t => t.classList.toggle('active', +t.dataset.step === n));
+  document.getElementById('back').hidden = n === 1;
+  document.getElementById('next').hidden = n === 3;
+  document.getElementById('make').hidden = n !== 3;
+}
+function stepValid(n) {
+  const fields = steps[n - 1].querySelectorAll('[required]');
+  for (const f of fields) if (!f.value.trim()) { f.reportValidity(); return false; }
+  return true;
+}
+document.getElementById('next').onclick = () => { if (stepValid(cur)) show(cur + 1); };
+document.getElementById('back').onclick = () => show(cur - 1);
+document.getElementById('play_mode').onchange = e =>
+  document.getElementById('teams_row').hidden = !e.target.value.startsWith('Teams');
+
+const msgs = ['Researching your lesson…', 'Checking facts and common misconceptions…',
+  'Writing the story…', 'Building levels and challenges…', 'Summoning the boss…', 'Almost ready…'];
+
+form.onsubmit = async e => {
+  e.preventDefault();
+  if (!stepValid(1) || !stepValid(2)) { show(stepValid(1) ? 2 : 1); return; }
+  const data = Object.fromEntries(new FormData(form));
+  data.do_research = form.do_research.checked;
+  document.getElementById('wizard').hidden = true;
+  document.getElementById('loading').hidden = false;
+  let i = 0;
+  const timer = setInterval(() => {
+    i = Math.min(i + 1, msgs.length - 1);
+    document.getElementById('load_msg').textContent = msgs[i];
+  }, 18000);
+  try {
+    const res = await fetch('/api/generate', {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || 'Something went wrong.');
+    location.href = '/play/' + out.id;
+  } catch (err) {
+    clearInterval(timer);
+    document.getElementById('loading').hidden = true;
+    document.getElementById('wizard').hidden = false;
+    const el = document.getElementById('error');
+    el.textContent = err.message; el.hidden = false;
+  }
+};
+
+async function delGame(id, btn) {
+  if (!confirm('Delete this game?')) return;
+  await fetch('/delete/' + id, {method: 'POST'});
+  btn.closest('li').remove();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Answer key · {{ game.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="intake key">
+<main class="wrap">
+  <p class="noprint"><a href="/">Home</a> | <a href="#" onclick="print()">Print</a></p>
+  <h1>{{ game.title }}: Teacher's answer key</h1>
+  <p><b>Grade:</b> {{ game.grade_level }} | <b>Subject:</b> {{ game.subject }}</p>
+  <h2>Learning objectives</h2>
+  <ul>{% for o in game.learning_objectives %}<li>{{ o }}</li>{% endfor %}</ul>
+  <h2>How to run it</h2>
+  <p>{{ game.teacher_notes }}</p>
+
+  {% for lvl in game.levels %}
+  <h2>Level {{ loop.index }}: {{ lvl.name }}</h2>
+  <ol>
+    {% for c in lvl.challenges %}
+    <li><b>{{ c.question }}</b><br>Answer: <mark>{{ c.answer }}</mark><br><span class="muted">{{ c.explanation }}</span></li>
+    {% endfor %}
+  </ol>
+  {% endfor %}
+
+  <h2>Matching round</h2>
+  <ul>{% for p in game.matching_round %}<li><b>{{ p.term }}</b>: {{ p.definition }}</li>{% endfor %}</ul>
+
+  <h2>Boss battle: {{ game.boss.name }}</h2>
+  <ol>
+    {% for c in game.boss.challenges %}
+    <li><b>{{ c.question }}</b><br>Answer: <mark>{{ c.answer }}</mark><br><span class="muted">{{ c.explanation }}</span></li>
+    {% endfor %}
+  </ol>
+
+  <h2>Reflection questions</h2>
+  <ul>{% for q in game.reflection_questions %}<li>{{ q }}</li>{% endfor %}</ul>
+
+  {% if game.sources %}
+  <h2>Sources</h2>
+  <ul>{% for s in game.sources %}<li><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a></li>{% endfor %}</ul>
+  {% endif %}
+</main>
+</body>
+</html>

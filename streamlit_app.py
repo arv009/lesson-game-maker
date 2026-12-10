@@ -1,0 +1,186 @@
+"""Lesson Game Maker - Streamlit version.
+
+Run locally:  streamlit run streamlit_app.py
+On Streamlit Community Cloud, add ANTHROPIC_API_KEY under App settings > Secrets.
+"""
+
+import html
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+import anthropic
+import streamlit as st
+import streamlit.components.v1 as components
+
+BASE = Path(__file__).parent
+GAMES_DIR = BASE / "games"
+GAMES_DIR.mkdir(exist_ok=True)
+
+st.set_page_config(page_title="Lesson Game Maker", layout="wide")
+
+# Use the key from Streamlit secrets when deployed, or the environment when local.
+try:
+    if "ANTHROPIC_API_KEY" in st.secrets:
+        os.environ["ANTHROPIC_API_KEY"] = st.secrets["ANTHROPIC_API_KEY"]
+except Exception:
+    pass  # no secrets file locally
+
+from game_builder import build_game  # noqa: E402  (after the key is set)
+
+
+# ---------------------------------------------------------------- helpers
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "lesson"
+
+
+def list_games() -> list[tuple[str, dict]]:
+    games = []
+    paths = [p for p in GAMES_DIR.glob("*.json") if not p.name.endswith(".scores.json")]
+    for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            games.append((path.stem, json.loads(path.read_text())))
+        except (json.JSONDecodeError, OSError):
+            continue
+    return games
+
+
+def game_page(game_id: str, game: dict) -> str:
+    """Self-contained HTML page for the game, for embedding in Streamlit."""
+    css = (BASE / "static" / "style.css").read_text()
+    js = (BASE / "static" / "game.js").read_text()
+    data = json.dumps(game, ensure_ascii=False).replace("</", "<\\/")
+    title = html.escape(game.get("title", "Lesson game"))
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>{css} body.game {{ min-height: 100%; }}</style></head>
+<body class="game">
+<header class="hud">
+  <div class="hud-title">{title}</div>
+  <div class="progress"><div class="bar" id="progress"></div></div>
+  <div id="scores" class="scores"></div>
+  <button id="voice" class="toggle on">Voice: On</button>
+  <button id="mute" class="toggle on">Sound: On</button>
+</header>
+<main id="stage" class="stage"></main>
+<canvas id="confetti"></canvas>
+<script id="game-data" type="application/json">{data}</script>
+<script>window.GAME_ID = {json.dumps(game_id)}; window.LOCAL_SCORES = true;</script>
+<script>{js}</script>
+</body></html>"""
+
+
+def answer_key_md(g: dict) -> str:
+    def qs(items):
+        return "\n".join(f"{i}. **{c['question']}**  \n   Answer: `{c['answer']}`. {c['explanation']}"
+                         for i, c in enumerate(items, 1))
+    parts = [f"**Grade:** {g['grade_level']} | **Subject:** {g['subject']}",
+             "#### How to run it", g["teacher_notes"]]
+    for n, lvl in enumerate(g["levels"], 1):
+        parts += [f"#### Level {n}: {lvl['name']}", qs(lvl["challenges"])]
+    parts += ["#### Matching round", "\n".join(f"- **{p['term']}**: {p['definition']}" for p in g["matching_round"]),
+              f"#### Boss battle: {g['boss']['name']}", qs(g["boss"]["challenges"]),
+              "#### Reflection questions", "\n".join(f"- {q}" for q in g["reflection_questions"])]
+    if g.get("sources"):
+        parts += ["#### Sources", "\n".join(f"- [{s['title']}]({s['url']})" for s in g["sources"])]
+    return "\n\n".join(parts)
+
+
+# ---------------------------------------------------------------- page
+st.markdown("""<style>
+.block-container { padding-top: 2rem; max-width: 1100px; }
+.lgm-hero { background: linear-gradient(135deg, #6d28d9, #db2777); color: #fff; padding: 1.4rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
+.lgm-hero h1 { color: #fff; margin: 0; font-size: 2rem; } .lgm-hero p { margin: .3rem 0 0; opacity: .9; }
+</style><div class="lgm-hero"><h1>Lesson Game Maker</h1>
+<p>Tell me about your lesson. I'll research it and turn it into a game.</p></div>""", unsafe_allow_html=True)
+
+if "play" not in st.session_state:
+    st.session_state.play = None
+
+games = list_games()
+make_tab, play_tab = st.tabs(["Make a game", f"Play a game ({len(games)})"])
+
+with make_tab:
+    with st.form("intake"):
+        st.subheader("1. The lesson")
+        topic = st.text_input("What is the lesson about? *", placeholder="e.g. Photosynthesis, Fractions, The Philippine Revolution")
+        subject = st.text_input("What subject is it?", placeholder="e.g. Science, Math, Araling Panlipunan, English")
+        objectives = st.text_area("What should students be able to do after the lesson?",
+                                  placeholder="e.g. Explain how plants make food; name the inputs and outputs of photosynthesis")
+        key_terms = st.text_input("Key words or concepts that must be in the game", placeholder="e.g. chlorophyll, glucose, stomata")
+        lesson_notes = st.text_area("Your lesson notes or textbook text (optional, but makes the game match your class)", height=140)
+        curriculum = st.text_input("Curriculum or standard (optional)", placeholder="e.g. DepEd MELC S6LT-IIa-b")
+
+        st.subheader("2. Your students")
+        c1, c2 = st.columns(2)
+        grade_level = c1.text_input("What grade level or age are your students? *", placeholder="e.g. Grade 6 (11-12 years old)")
+        difficulty = c2.selectbox("How hard should the game be?", ["Mixed (easy to hard)", "Easy", "Medium", "Hard"])
+        prior_knowledge = st.text_area("What do they already know, and where do they usually struggle?",
+                                       placeholder="e.g. They know plant parts. Many think plants get food from the soil.")
+        language = st.text_input("Language of the game", value="English")
+
+        st.subheader("3. The game")
+        c1, c2 = st.columns(2)
+        play_mode = c1.selectbox("How will students play?", ["Individual (each student on a device)",
+                                                              "Teams (projected on the board)", "Whole class together (projected)"])
+        num_teams = c2.number_input("How many teams? (Teams mode only)", 2, 6, 2)
+        theme = st.selectbox("Game theme / story setting", ["Space mission", "Jungle expedition", "Pirate treasure hunt",
+                                                            "Superhero academy", "Fantasy kingdom quest", "Detective mystery", "Let the AI choose"])
+        c1, c2, c3 = st.columns(3)
+        num_levels = c1.number_input("Number of levels", 2, 6, 3)
+        questions_per_level = c2.number_input("Questions per level", 3, 8, 4)
+        duration = c3.number_input("Class time (minutes)", 10, 120, 30)
+        do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
+        submitted = st.form_submit_button("Make my game", type="primary", use_container_width=True)
+
+    if submitted:
+        if not topic.strip() or not grade_level.strip():
+            st.error("Please give the lesson topic and grade level.")
+        else:
+            info = dict(topic=topic, subject=subject, objectives=objectives, key_terms=key_terms,
+                        lesson_notes=lesson_notes, curriculum=curriculum, grade_level=grade_level,
+                        difficulty=difficulty, prior_knowledge=prior_knowledge, language=language,
+                        play_mode=play_mode, num_teams=int(num_teams),
+                        theme="" if theme == "Let the AI choose" else theme,
+                        num_levels=int(num_levels), questions_per_level=int(questions_per_level),
+                        duration=int(duration), do_research=do_research)
+            try:
+                with st.status("Researching your lesson and building the game. This takes 1 to 3 minutes...", expanded=False):
+                    game = build_game(info)
+            except anthropic.AuthenticationError:
+                st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
+            except anthropic.RateLimitError:
+                st.error("Too many requests right now. Wait a minute and try again.")
+            except anthropic.APIConnectionError:
+                st.error("Could not reach the Claude API. Check the internet connection.")
+            except anthropic.APIStatusError as e:
+                st.error(f"Claude API error: {e.message}")
+            except Exception as e:
+                msg = str(e)
+                if "api_key" in msg.lower() or "credentials" in msg.lower() or "auth" in msg.lower():
+                    st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets (or your environment).")
+                else:
+                    st.error(f"Something went wrong: {msg}")
+            else:
+                game["teacher_input"] = info
+                game_id = f"{slug(topic)}-{int(time.time())}"
+                (GAMES_DIR / f"{game_id}.json").write_text(json.dumps(game, indent=2, ensure_ascii=False))
+                st.session_state.play = game_id
+                st.success(f"Your game \"{game['title']}\" is ready. Open the Play a game tab.")
+                st.balloons()
+
+with play_tab:
+    if not games:
+        st.info("No games yet. Make one in the first tab.")
+    else:
+        ids = [gid for gid, _ in games]
+        titles = {gid: f"{g.get('title', gid)}  ({g.get('grade_level', '')})" for gid, g in games}
+        default = ids.index(st.session_state.play) if st.session_state.play in ids else 0
+        chosen = st.selectbox("Choose a game", ids, index=default, format_func=titles.get)
+        game = dict(games)[chosen]
+        components.html(game_page(chosen, game), height=1050, scrolling=True)
+        with st.expander("Teacher's answer key"):
+            st.markdown(answer_key_md(game))
+        st.caption("Games made on the hosted app are kept only until the app restarts. "
+                   "Hall of Fame scores are saved in each player's browser.")

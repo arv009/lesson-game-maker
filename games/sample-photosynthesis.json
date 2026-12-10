@@ -1,0 +1,317 @@
+{
+  "title": "The Green Kitchen Quest",
+  "tagline": "Discover how plants cook their own food!",
+  "story_intro": "Deep in the Jungle of Leaves, the plants are losing their power to make food. You are a young explorer chosen by the Great Mango Tree to learn the secret recipe of photosynthesis and stop the Shadow Smog before it covers every leaf!",
+  "subject": "Science",
+  "grade_level": "Grade 6",
+  "learning_objectives": [
+    "Explain how plants make their own food",
+    "Name the inputs and outputs of photosynthesis",
+    "Describe the jobs of chlorophyll and stomata"
+  ],
+  "levels": [
+    {
+      "name": "The Leaf Kitchen",
+      "objective": "Know what photosynthesis is and where it happens",
+      "lesson_card": {
+        "heading": "Plants are food makers",
+        "key_points": [
+          "Photosynthesis is how green plants make their own food.",
+          "It happens mostly in the leaves.",
+          "Leaves contain chloroplasts, tiny parts that hold a green pigment called chlorophyll.",
+          "Chlorophyll captures energy from sunlight."
+        ],
+        "fun_fact": "One big tree can have hundreds of thousands of leaves - that's a lot of tiny kitchens!",
+        "image_query": "leaf",
+        "image": {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Lisc_lipy.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+          "alt": "Leaf",
+          "credit": "Krzysztof P. Jasiutowicz / CC BY-SA 3.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Lisc_lipy.jpg"
+        }
+      },
+      "challenges": [
+        {
+          "type": "multiple_choice",
+          "question": "Where does most photosynthesis happen in a plant?",
+          "choices": [
+            "Leaves",
+            "Roots",
+            "Flowers",
+            "Seeds"
+          ],
+          "answer": "Leaves",
+          "hint": "Think of the flat green parts.",
+          "explanation": "Leaves are full of chloroplasts, so they do most of the food-making."
+        },
+        {
+          "type": "true_false",
+          "question": "Plants get their food by eating soil.",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "False",
+          "hint": "Do plants have mouths?",
+          "explanation": "Plants take in water and minerals from soil, but they MAKE their food through photosynthesis."
+        },
+        {
+          "type": "fill_blank",
+          "question": "The green pigment that captures sunlight is called ____.",
+          "choices": [],
+          "answer": "chlorophyll",
+          "hint": "It starts with 'chloro-', meaning green.",
+          "explanation": "Chlorophyll absorbs light energy and gives leaves their green color."
+        },
+        {
+          "type": "multiple_choice",
+          "question": "What does chlorophyll capture?",
+          "choices": [
+            "Light energy",
+            "Soil",
+            "Oxygen",
+            "Heat from the ground"
+          ],
+          "answer": "Light energy",
+          "hint": "What comes from the Sun?",
+          "explanation": "Chlorophyll absorbs light energy, which powers photosynthesis."
+        }
+      ]
+    },
+    {
+      "name": "The Secret Recipe",
+      "objective": "Name the ingredients and products of photosynthesis",
+      "lesson_card": {
+        "heading": "Ingredients in, food out",
+        "key_points": [
+          "Ingredients: carbon dioxide (from air), water (from roots) and sunlight.",
+          "Products: glucose (a sugar, the plant's food) and oxygen.",
+          "Carbon dioxide enters through tiny holes in leaves called stomata.",
+          "Oxygen is released into the air through the stomata."
+        ],
+        "fun_fact": "The oxygen you are breathing right now was made by plants and algae!",
+        "image_query": "leaf stomata microscope",
+        "image": {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Tomato_leaf_stomate_1-color.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+          "alt": "Stoma",
+          "credit": "Photohound / Public domain",
+          "page": "https://commons.wikimedia.org/wiki/File:Tomato_leaf_stomate_1-color.jpg"
+        }
+      },
+      "challenges": [
+        {
+          "type": "multiple_choice",
+          "question": "Which gas do plants take in for photosynthesis?",
+          "choices": [
+            "Carbon dioxide",
+            "Oxygen",
+            "Nitrogen",
+            "Helium"
+          ],
+          "answer": "Carbon dioxide",
+          "hint": "It's the gas we breathe out.",
+          "explanation": "Plants take in carbon dioxide from the air through their stomata."
+        },
+        {
+          "type": "multiple_choice",
+          "question": "What sugar do plants make as food?",
+          "choices": [
+            "Glucose",
+            "Salt",
+            "Starch only",
+            "Protein"
+          ],
+          "answer": "Glucose",
+          "hint": "It starts with 'G'.",
+          "explanation": "Glucose is the sugar plants make; they can store extra as starch."
+        },
+        {
+          "type": "fill_blank",
+          "question": "Tiny holes on leaves that let gases in and out are called ____.",
+          "choices": [],
+          "answer": "stomata",
+          "hint": "Singular is 'stoma'.",
+          "explanation": "Stomata open and close to let carbon dioxide in and oxygen out."
+        },
+        {
+          "type": "true_false",
+          "question": "Plants give off oxygen during photosynthesis.",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "True",
+          "hint": "What do we need to breathe?",
+          "explanation": "Oxygen is a product of photosynthesis and is released into the air."
+        }
+      ]
+    },
+    {
+      "name": "Why It Matters",
+      "objective": "Explain why photosynthesis is important for living things",
+      "lesson_card": {
+        "heading": "Plants feed the world",
+        "key_points": [
+          "Almost all food chains start with plants.",
+          "Animals that eat plants get the energy plants stored from sunlight.",
+          "Photosynthesis adds oxygen to the air.",
+          "Without light, plants cannot make food."
+        ],
+        "fun_fact": "Ocean algae make a huge share of the Earth's oxygen.",
+        "image_query": "rainforest canopy",
+        "image": {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/8/87/Chiapas_Rainforest_crop.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+          "alt": "Rainforest",
+          "credit": "Bild von bere von awstburg auf Pixabay... / CC0",
+          "page": "https://commons.wikimedia.org/wiki/File:Chiapas_Rainforest_crop.jpg"
+        }
+      },
+      "challenges": [
+        {
+          "type": "multiple_choice",
+          "question": "A plant is kept in a dark closet for two weeks. What happens?",
+          "choices": [
+            "It cannot make food and gets weak",
+            "It grows faster",
+            "It makes more oxygen",
+            "Nothing changes"
+          ],
+          "answer": "It cannot make food and gets weak",
+          "hint": "What ingredient is missing?",
+          "explanation": "Without light, photosynthesis stops, so the plant can't make glucose."
+        },
+        {
+          "type": "true_false",
+          "question": "Animals depend on photosynthesis even if they only eat meat.",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "True",
+          "hint": "What did their prey eat?",
+          "explanation": "Meat-eaters eat animals that ate plants, so energy still came from photosynthesis."
+        },
+        {
+          "type": "multiple_choice",
+          "question": "Which is a PRODUCT of photosynthesis?",
+          "choices": [
+            "Oxygen",
+            "Water",
+            "Sunlight",
+            "Carbon dioxide"
+          ],
+          "answer": "Oxygen",
+          "hint": "Products come out at the end.",
+          "explanation": "Glucose and oxygen are products; water, CO2 and light are inputs."
+        }
+      ]
+    }
+  ],
+  "matching_round": [
+    {
+      "term": "Chlorophyll",
+      "definition": "Green pigment that captures light"
+    },
+    {
+      "term": "Stomata",
+      "definition": "Tiny leaf openings for gases"
+    },
+    {
+      "term": "Glucose",
+      "definition": "Sugar the plant makes for food"
+    },
+    {
+      "term": "Carbon dioxide",
+      "definition": "Gas taken in from the air"
+    },
+    {
+      "term": "Oxygen",
+      "definition": "Gas released by plants"
+    },
+    {
+      "term": "Chloroplast",
+      "definition": "Cell part where photosynthesis happens"
+    }
+  ],
+  "boss": {
+    "name": "The Shadow Smog",
+    "taunt": "Ha! Without the sun, your little plants will starve! You'll never learn their secret!",
+    "challenges": [
+      {
+        "type": "multiple_choice",
+        "question": "Which list shows ALL the inputs of photosynthesis?",
+        "choices": [
+          "Sunlight, water, carbon dioxide",
+          "Oxygen, glucose, water",
+          "Soil, sunlight, oxygen",
+          "Glucose, carbon dioxide, light"
+        ],
+        "answer": "Sunlight, water, carbon dioxide",
+        "hint": "Inputs are what goes IN.",
+        "explanation": "Plants need light energy, water and carbon dioxide to make glucose and oxygen."
+      },
+      {
+        "type": "fill_blank",
+        "question": "Plants store extra glucose as ____.",
+        "choices": [],
+        "answer": "starch",
+        "hint": "It's in rice and potatoes too.",
+        "explanation": "Plants link glucose together into starch to store energy."
+      },
+      {
+        "type": "true_false",
+        "question": "Roots are the main place where plants make food.",
+        "choices": [
+          "True",
+          "False"
+        ],
+        "answer": "False",
+        "hint": "Roots absorb, leaves cook.",
+        "explanation": "Roots absorb water and minerals; leaves make the food."
+      },
+      {
+        "type": "multiple_choice",
+        "question": "Why are most leaves green?",
+        "choices": [
+          "They have chlorophyll",
+          "They have water",
+          "They reflect sunlight away completely",
+          "They are full of oxygen"
+        ],
+        "answer": "They have chlorophyll",
+        "hint": "Remember the green pigment.",
+        "explanation": "Chlorophyll reflects green light, which is why leaves look green."
+      }
+    ],
+    "image_query": "smog city",
+    "image": {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/02/Nelson%27s_Column_during_the_Great_Smog_of_1952.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "alt": "Great Smog of London",
+      "credit": "N T Stobbs / CC BY-SA 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Nelson%27s_Column_during_the_Great_Smog_of_1952.jpg"
+    }
+  },
+  "reflection_questions": [
+    "What would happen to animals if all plants disappeared?",
+    "How could cutting down forests affect the air we breathe?",
+    "Name a food you ate today and trace its energy back to the Sun."
+  ],
+  "teacher_notes": "Sample game (no AI used). Run levels in about 20 minutes, then 5 minutes for matching and boss, and 5 minutes for the reflection questions. Watch for the misconception that plants get food from soil.",
+  "sources": [
+    {
+      "title": "National Geographic Education - Photosynthesis",
+      "url": "https://education.nationalgeographic.org/resource/photosynthesis/"
+    }
+  ],
+  "image_query": "photosynthesis",
+  "image": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Photosynthesis_System_analysing_a_maize_leaf.jpg/1280px-Photosynthesis_System_analysing_a_maize_leaf.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "alt": "Photosynthesis system",
+    "credit": "Viséan / CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Photosynthesis_System_analysing_a_maize_leaf.jpg"
+  },
+  "play_mode": "Individual",
+  "num_teams": 2,
+  "research_notes": "",
+  "language": "English"
+}
