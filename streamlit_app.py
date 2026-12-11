@@ -84,9 +84,12 @@ def answer_key_md(g: dict) -> str:
         kind = f" | Game: {ch['game_type'].replace('_', ' ')}" if ch.get("game_type") else ""
         parts += [f"#### Chapter {n}: {ch['title']}", f"*{ch['objective']}*{kind}  \n**Taught:** {taught}",
                   qs([b for b in ch["beats"] if b["kind"] == "question"]), "**Recap:** " + " ".join(ch["recap"])]
+        if ch.get("quiz"):
+            parts += [f"**Chapter {n} quiz ({len(ch['quiz'])} questions)**", qs(ch["quiz"])]
     for n, lvl in enumerate(g.get("levels", []), 1):  # games made before the story format
         parts += [f"#### Level {n}: {lvl['name']}", qs(lvl["challenges"])]
     parts += ["#### Field journal", "\n".join(f"- **{p['term']}**: {p['definition']}" for p in g["matching_round"]),
+              *([f"#### Final quiz ({len(g['final_quiz'])} questions)", qs(g["final_quiz"])] if g.get("final_quiz") else []),
               f"#### Boss battle: {g['boss']['name']}", qs(g["boss"]["challenges"]),
               "#### Key takeaways", "\n".join(f"- {t}" for t in g.get("key_takeaways", [])),
               "#### Reflection questions", "\n".join(f"- {q}" for q in g["reflection_questions"])]
@@ -387,6 +390,21 @@ if user["role"] == "teacher":
             questions_per_level = c2.number_input("Questions per chapter", 2, 6, 3)
             st.caption("Games are self-paced: students read and learn at their own speed. Only questions are "
                        "timed, from 30 seconds to 6 minutes depending on how hard each question is.")
+
+            st.subheader("4. Quizzes (learning module)")
+            st.caption("Each chapter: lessons and practice questions (with re-teaching), then a chapter quiz "
+                       "(no hints, no re-teaching). At the end: a final quiz over the whole lesson, then the boss battle.")
+            c1, c2 = st.columns(2)
+            chapter_quiz = c1.selectbox("Questions in each chapter quiz", [5, 7, 10, 0], index=0,
+                                        format_func=lambda n: "No chapter quizzes" if n == 0 else f"{n} questions")
+            final_quiz = c2.selectbox("Questions in the final quiz", [10, 15, 20, 0], index=0,
+                                      format_func=lambda n: "No final quiz" if n == 0 else f"{n} questions")
+            c1, c2 = st.columns(2)
+            pass_mark = c1.select_slider("Passing score", [50, 60, 70, 75, 80, 90], value=75,
+                                         format_func=lambda n: f"{n}%")
+            must_pass = c2.checkbox("Students must pass a chapter quiz to unlock the next chapter", value=True,
+                                    help="If a student does not pass, they review the chapter's lessons and retake "
+                                         "the quiz. Unchecked: they may also continue anyway.")
             do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
             submitted = st.form_submit_button("Make my game", type="primary", width="stretch")
 
@@ -403,7 +421,8 @@ if user["role"] == "teacher":
                             play_mode=play_mode, num_teams=int(num_teams),
                             theme="A place in the Philippines that fits the lesson" if theme.startswith("Let the AI") else theme,
                             num_levels=int(num_levels), questions_per_level=int(questions_per_level),
-                            do_research=do_research)
+                            chapter_quiz=int(chapter_quiz), final_quiz=int(final_quiz),
+                            pass_mark=int(pass_mark), must_pass=bool(must_pass), do_research=do_research)
                 try:
                     game = build_with_progress(info)
                 except anthropic.AuthenticationError:

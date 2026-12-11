@@ -22,6 +22,8 @@ How to answer:
 - Use ONLY the class data below. Quote the real numbers (first-try %, number of answers, names).
   If the data cannot answer the question, say so plainly and say what data would help.
 - Be careful with small numbers: if a student or skill has fewer than 3 answers, say it is too early to judge.
+- Each chapter ends with a quiz (no hints, no re-teaching); a student below the pass mark reviews the
+  chapter and retakes it. The final quiz is a post-test for the whole lesson.
 - "First-try %" = questions answered right on the first try. Under 60% means the student needs help.
   A wrong first answer shows the mistake the student made: use these to name the likely misconception
   (for example "adds the denominators", "forgets to simplify").
@@ -66,6 +68,15 @@ def class_context(d: dict[str, pd.DataFrame], students: pd.DataFrame, max_studen
         for _, r in skills.iterrows():
             out.append(f"- {r.Skill} | {r['First-try %']}% | {r.Answers} | {r.Students} | {r.Struggling or '-'} | "
                        f"{r['Hint %']}% | {r['Avg seconds']}")
+
+    quizzes = d.get("quizzes")
+    if quizzes is not None and len(quizzes):
+        qz = quizzes.drop_duplicates(["run_id", "game_id", "student_id", "kind", "chapter", "attempt"])
+        out.append("\nQUIZ RESULTS (student | game | quiz | try | score | passed)")
+        for _, r in qz.sort_values(["name", "created"]).tail(150).iterrows():
+            name = "Final quiz" if r["kind"] == "final" else f"Chapter {int(r['chapter']) + 1} quiz"
+            out.append(f"- {r['name']} | {r.title} | {name} | {int(r.attempt)} | {int(r.correct)}/{int(r.total)} "
+                       f"({int(r.pct)}%) | {'yes' if r.passed else 'no'}")
 
     qs = dashboard.questions_table(ans).head(15)
     if len(qs):

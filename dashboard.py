@@ -31,16 +31,39 @@ def load(teacher_id: str, game_id: str | None = None) -> dict[str, pd.DataFrame]
     answers = pd.DataFrame(db.teacher_answers(teacher_id),
                            columns=["run_id", "game_id", "title", "student_id", "name", "chapter", "boss", "retry",
                                     "skill", "question", "answer", "qtype", "mode", "first_try", "correct", "tries",
-                                    "hint", "secs", "wrong", "created"])
+                                    "hint", "secs", "wrong", "quiz", "quiz_try", "created"])
+    quizzes = pd.DataFrame(db.teacher_quizzes(teacher_id),
+                           columns=["run_id", "game_id", "title", "student_id", "name", "kind", "chapter", "attempt",
+                                    "correct", "total", "pct", "passed", "created"])
     progress = pd.DataFrame(db.teacher_progress(teacher_id), columns=["student_id", "game_id", "data", "updated"])
+    # quizzes taken in games the student has not finished yet (kept in their saved progress)
+    extra = []
+    for _, pr in progress.iterrows():
+        try:
+            info = json.loads(pr["data"])
+        except ValueError:
+            continue
+        who = roster[(roster.student_id == pr["student_id"]) & (roster.game_id == pr["game_id"])]
+        if who.empty:
+            continue
+        for q in info.get("quizzes") or []:
+            if q.get("total"):
+                extra.append({"run_id": info.get("run", ""), "game_id": pr["game_id"], "title": who.title.iloc[0],
+                              "student_id": pr["student_id"], "name": who.name.iloc[0], "kind": q.get("kind", "chapter"),
+                              "chapter": q.get("chapter"), "attempt": q.get("attempt", 1), "correct": q.get("correct", 0),
+                              "total": q["total"], "pct": q.get("pct", 0), "passed": int(bool(q.get("passed"))),
+                              "created": pr["updated"]})
+    if extra:
+        quizzes = pd.concat([quizzes, pd.DataFrame(extra)], ignore_index=True)
     if game_id:
-        roster, attempts, answers, progress = (d[d.game_id == game_id] for d in (roster, attempts, answers, progress))
+        roster, attempts, answers, progress, quizzes = (d[d.game_id == game_id]
+                                                        for d in (roster, attempts, answers, progress, quizzes))
     for d in (attempts, answers):
         d["when"] = pd.to_datetime(d["created"], unit="s", utc=True).dt.tz_convert("Asia/Manila")
-    answers = answers[answers.retry == 0]  # boss rematches repeat a question already counted
+    answers = answers[(answers.retry == 0) & (answers.quiz_try <= 1)]  # rematches and quiz retakes repeat questions
     answers.loc[answers.boss == 1, "skill"] = answers.loc[answers.boss == 1, "skill"].replace("", "Boss battle")
     answers.loc[answers.skill == "", "skill"] = "Other"
-    return {"roster": roster, "attempts": attempts, "answers": answers, "progress": progress}
+    return {"roster": roster, "attempts": attempts, "answers": answers, "progress": progress, "quizzes": quizzes}
 
 
 def pct(s: pd.Series) -> float:
@@ -79,6 +102,8 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
         if len(by_skill) and by_skill["mean"].min() < 0.75:
             weak = by_skill["mean"].idxmin()
         best = a.groupby("game_id").score.max().sum() if len(a) else 0
+        qz = d["quizzes"][d["quizzes"].student_id == sid]
+        final_best = qz[qz.kind == "final"].pct.max() if len(qz) else None
         now_on = []
         for _, pr in d["progress"][d["progress"].student_id == sid].iterrows():
             try:
@@ -99,12 +124,15 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Hints used": int(a.hints.sum()) if len(a) else 0,
             "Change": trend,
             "Weakest skill": weak,
+            "Final quiz %": None if final_best is None or pd.isna(final_best) else int(final_best),
             "Now on": "; ".join(now_on),
             "Last played": a["when"].iloc[-1].strftime("%b %d, %I:%M %p") if len(a) else "",
             "_id": sid,
         })
     out = pd.DataFrame(rows, columns=["Student", "Status", "First-try %", "Games joined", "Games finished", "Plays",
-                                      "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Now on", "Last played", "_id"])
+                                      "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Final quiz %", "Now on", "Last played", "_id"])
+    for col in ("First-try %", "Final quiz %"):
+        out[col] = pd.to_numeric(out[col], errors="coerce").round().astype("Int64")
     order = {"Needs help": 0, "Not started": 1, "Playing": 2, "On track": 3, "Doing great": 4}
     return out.sort_values(["Status", "First-try %"], key=lambda c: c.map(order) if c.name == "Status" else c,
                            na_position="last").reset_index(drop=True)
@@ -135,6 +163,39 @@ def questions_table(answers: pd.DataFrame) -> pd.DataFrame:
                      "Common wrong answers": ", ".join(f"{w} ({n})" for w, n in wrong.most_common(3)),
                      "Skill": g.skill.iloc[0], "Game": g.title.iloc[0], "Hint %": pct(g.hint)})
     return pd.DataFrame(rows).sort_values(["First-try %", "Answers"], ascending=[True, False]).reset_index(drop=True)
+
+
+def quiz_label(row, titles: dict, many: bool) -> str:
+    name = "Final quiz" if row["kind"] == "final" else f"Ch {int(row['chapter']) + 1} quiz"
+    return f"{titles.get(row['game_id'], '')}: {name}" if many else name
+
+
+def quiz_tables(d: dict[str, pd.DataFrame], games: list[dict]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(best % per student per quiz, summary per quiz)."""
+    qz = d["quizzes"].copy()
+    if qz.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    titles = {g["id"]: g["title"] for g in games}
+    marks = {g["id"]: (g["data"].get("module") or {}).get("pass_mark", 75) for g in games}
+    qz = qz.drop_duplicates(["run_id", "game_id", "student_id", "kind", "chapter", "attempt"])
+    many = qz.game_id.nunique() > 1
+    qz["Quiz"] = qz.apply(lambda r: quiz_label(r, titles, many), axis=1)
+    qz["order"] = qz.apply(lambda r: (titles.get(r["game_id"], ""), 999 if r["kind"] == "final" else int(r["chapter"])), axis=1)
+    order = [q for q, _ in sorted(qz.groupby("Quiz").order.first().items(), key=lambda kv: kv[1])]
+    best = qz.pivot_table(index="name", columns="Quiz", values="pct", aggfunc="max").reindex(columns=order)
+    best.index.name, best.columns.name = "Student", None
+    rows = []
+    for quiz in order:
+        g = qz[qz.Quiz == quiz]
+        firsts = g[g.attempt == 1]
+        per = g.groupby("student_id").agg(passed=("passed", "max"), tries=("attempt", "max"), name=("name", "first"))
+        rows.append({"Quiz": quiz, "Students": len(per), "Pass mark": f"{marks.get(g.game_id.iloc[0], 75)}%",
+                     "Average first try": f"{round(firsts.pct.mean())}%" if len(firsts) else "-",
+                     "Passed on first try": f"{round(100 * firsts.passed.mean())}%" if len(firsts) else "-",
+                     "Passed (any try)": f"{round(100 * per.passed.mean())}%",
+                     "Average tries": round(per.tries.mean(), 1),
+                     "Not passed yet": ", ".join(per[per.passed == 0].name)})
+    return best, pd.DataFrame(rows)
 
 
 def daily_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -201,7 +262,8 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
     if notes:
         st.warning("  \n".join(notes))
 
-    tabs = st.tabs(["Students", "Skills", "Hardest questions", "Progress over time", "One student", "Download data"])
+    tabs = st.tabs(["Students", "Quizzes", "Skills", "Hardest questions", "Progress over time", "One student",
+                    "Download data"])
     with tabs[0]:
         st.caption(f"First-try % = questions answered right on the first try. Under {HELP_BELOW}% = needs help, "
                    f"{GREAT_FROM}% or more = doing great. Change = first play vs latest play.")
@@ -211,13 +273,27 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
                      hide_index=True, width="stretch",
                      column_config={"First-try %": st.column_config.ProgressColumn(format="%d%%", min_value=0, max_value=100)})
     with tabs[1]:
+        best, summary = quiz_tables(d, games)
+        if summary.empty:
+            st.info("No quiz results yet. Chapter quizzes show here as soon as students take them.")
+        else:
+            st.caption("Each chapter ends with a quiz (no hints, no re-teaching), and the game ends with a final quiz. "
+                       "Students below the pass mark review the chapter and retake it.")
+            st.dataframe(summary, hide_index=True, width="stretch",
+                         column_config={"Not passed yet": st.column_config.TextColumn(width="large")})
+            st.markdown("**Best score of each student**")
+            mark = 75 if choice == "all" else (next(g for g in games if g["id"] == choice)["data"].get("module") or {}).get("pass_mark", 75)
+            st.dataframe(best.style.format(lambda v: "" if pd.isna(v) else f"{int(v)}%")
+                         .map(lambda v: "" if pd.isna(v) else f"color: {'#0038A8' if v >= mark else '#F9423A'}; font-weight: 700"),
+                         width="stretch")
+    with tabs[2]:
         if skills.empty:
             st.info("No answers yet.")
         else:
             st.caption("Each skill is a math idea taught in the games. Red bars are the skills to re-teach.")
             st.altair_chart(bar_chart(skills, "Skill"), width="stretch")
             st.dataframe(skills, hide_index=True, width="stretch")
-    with tabs[2]:
+    with tabs[3]:
         qs = questions_table(ans)
         if qs.empty:
             st.info("No answers yet.")
@@ -226,7 +302,7 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
             st.dataframe(qs, hide_index=True, width="stretch",
                          column_config={"First-try %": st.column_config.ProgressColumn(format="%d%%", min_value=0, max_value=100),
                                         "Question": st.column_config.TextColumn(width="large")})
-    with tabs[3]:
+    with tabs[4]:
         daily = daily_table(d)
         if daily.empty:
             st.info("No plays yet.")
@@ -239,18 +315,21 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
             st.markdown("**Plays by day**")
             st.altair_chart(base.mark_bar(color="#F9423A").encode(y="Plays:Q", tooltip=["Day:T", "Plays", "Students"]),
                             width="stretch")
-    with tabs[4]:
+    with tabs[5]:
         pick = st.selectbox("Student", students["_id"], format_func=lambda i: students.set_index("_id").Student[i],
                             key="dash_student")
         one(d, pick, students.set_index("_id").loc[pick])
-    with tabs[5]:
+    with tabs[6]:
         st.caption("Open these in Excel or Google Sheets.")
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         c1.download_button("Students (CSV)", students.drop(columns="_id").to_csv(index=False), "mathlaro-students.csv", "text/csv")
         c2.download_button("Every answer (CSV)", ans.drop(columns=["run_id", "game_id", "student_id", "created", "when", "retry"],
                                                           errors="ignore").to_csv(index=False), "mathlaro-answers.csv", "text/csv")
         c3.download_button("Every play (CSV)", d["attempts"].drop(columns=["run_id", "game_id", "student_id", "created", "when"])
                            .to_csv(index=False), "mathlaro-plays.csv", "text/csv")
+        c4.download_button("Quiz results (CSV)", d["quizzes"].drop(columns=["run_id", "game_id", "student_id", "created"],
+                                                                   errors="ignore").to_csv(index=False),
+                           "mathlaro-quizzes.csv", "text/csv")
     return d
 
 
@@ -276,6 +355,14 @@ def one(d: dict[str, pd.DataFrame], sid: str, row: pd.Series) -> None:
         st.markdown("**First-try % in each play**")
         st.altair_chart(alt.Chart(runs).mark_line(point=True, color="#0038A8").encode(
             x=alt.X("Play:O"), y=alt.Y("First-try %:Q", scale=alt.Scale(domain=[0, 100]))), width="stretch")
+    qz = d["quizzes"][d["quizzes"].student_id == sid].drop_duplicates(["run_id", "kind", "chapter", "attempt"])
+    if len(qz):
+        st.markdown("**Quiz results**")
+        st.dataframe(pd.DataFrame({
+            "Game": qz.title, "Quiz": qz.apply(lambda r: "Final quiz" if r["kind"] == "final" else f"Chapter {int(r['chapter']) + 1} quiz", axis=1),
+            "Try": qz.attempt, "Score": qz.apply(lambda r: f"{r['correct']} of {r['total']}", axis=1),
+            "Percent": qz.pct.astype(int).astype(str) + "%", "Passed": qz.passed.map({1: "Yes", 0: "No"})}),
+            hide_index=True, width="stretch")
     missed = ans[ans.first_try == 0][["title", "skill", "question", "answer", "wrong", "correct", "hint"]].rename(columns={
         "title": "Game", "skill": "Skill", "question": "Question", "answer": "Right answer", "wrong": "Their first answer",
         "correct": "Got it after re-teach", "hint": "Used hint"})

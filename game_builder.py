@@ -38,6 +38,7 @@ class Challenge(Strict):
     hint: str
     explanation: str
     time_limit: int = 0  # seconds to answer, 30-360 by difficulty
+    skill: str = ""  # the key term / idea this question tests (for the teacher's dashboard)
 
 
 class Beat(Strict):
@@ -73,6 +74,7 @@ class Chapter(Strict):
     game_type: Literal["story_quest", "platform_run", "meteor_blaster"]
     beats: List[Beat]
     recap: List[str]  # "What you learned" - 2-4 short sentences
+    quiz: List[Challenge] = []  # chapter quiz after the lessons (exactly the requested number, or [])
 
 
 class Guide(Strict):
@@ -110,6 +112,7 @@ class Game(Strict):
     learning_objectives: List[str]
     chapters: List[Chapter]
     matching_round: List[Pair]
+    final_quiz: List[Challenge] = []  # module test over all chapters (exactly the requested number, or [])
     boss: Boss
     story_ending: str
     key_takeaways: List[str]
@@ -152,6 +155,8 @@ def describe_request(info: dict) -> str:
         ("student_level", "Students' current level"),
         ("num_levels", "Number of chapters"),
         ("questions_per_level", "Question beats per chapter"),
+        ("chapter_quiz", "Questions in each chapter quiz (0 = no chapter quizzes)"),
+        ("final_quiz", "Questions in the final quiz (0 = no final quiz)"),
         ("play_mode", "Play mode"),
         ("language", "Language of the game"),
     ]
@@ -309,6 +314,18 @@ Other rules:
   30-45 for a quick true/false or one-fact recall; 60-90 for a one-step calculation or a number line;
   120-180 for a two-step problem or a short word problem; 240-360 for a long multi-step word problem.
   Self-paced: there is no clock on story or lesson beats, only on questions.
+- Quizzes (a learning module): after each chapter's lessons there is a chapter quiz, and before the
+  boss there is a final quiz. Quiz questions are Challenge objects. In a quiz there are no hints shown and
+  no re-teaching, so every question must be answerable from what the chapter taught.
+  - chapter.quiz: EXACTLY the requested number of questions per chapter (or [] if 0). They test only
+    that chapter's lessons, go from easy to harder, and use NEW numbers and situations (not copied from
+    the chapter's question beats). Mix the types: multiple_choice, true_false, number (number answers
+    like 12, 0.5 or 3/4), and fill_blank for a math word.
+  - final_quiz: EXACTLY the requested number of questions (or [] if 0), covering every chapter in
+    proportion, easy to harder, with new numbers. It works like a post-test for the whole module.
+  - Every quiz question: set skill to the key term or idea it tests (copy the lesson's key_term), set
+    time_limit (30-360 by difficulty, as above), write hint (shown only after the quiz) and explanation
+    (shown after the student answers).
 - Unused fields: question_type "none", "" for strings, [] for lists, 0 for line_min, line_max, line_step.
   Story beats leave key_term, formula, example, steps and simpler empty. Question beats leave them empty too.
 - Hints nudge without giving the answer. explanation shows how to solve it in 1-3 short steps,
@@ -347,11 +364,14 @@ def _validate_game(text: str) -> dict:
                 b["time_limit"] = max(30, min(360, int(b["time_limit"])))
             if b["question_type"] in ("multiple_choice", "true_false") and b["answer"] not in b["choices"]:
                 raise ValueError(f'Question "{b["question"][:60]}": the answer must be copied exactly from its choices.')
-    for c in game["boss"]["challenges"]:
-        if c["time_limit"]:
-            c["time_limit"] = max(30, min(360, int(c["time_limit"])))
-        if c["type"] in ("multiple_choice", "true_false") and c["answer"] not in c["choices"]:
-            raise ValueError(f'Boss question "{c["question"][:60]}": the answer must be copied exactly from its choices.')
+    groups = [("Boss question", game["boss"]["challenges"]), ("Final quiz question", game["final_quiz"])]
+    groups += [(f"Chapter {n} quiz question", ch["quiz"]) for n, ch in enumerate(game["chapters"], 1)]
+    for where, items in groups:
+        for c in items:
+            if c["time_limit"]:
+                c["time_limit"] = max(30, min(360, int(c["time_limit"])))
+            if c["type"] in ("multiple_choice", "true_false") and c["answer"] not in c["choices"]:
+                raise ValueError(f'{where} "{c["question"][:60]}": the answer must be copied exactly from its choices.')
     return game
 
 
@@ -436,5 +456,9 @@ def build_game(info: dict, progress=None) -> dict:
     game["play_mode"] = info.get("play_mode", "Individual")
     game["num_teams"] = int(info.get("num_teams") or 2)
     game["research_notes"] = notes
+    game["module"] = {  # quiz rules the player follows
+        "pass_mark": int(info.get("pass_mark") or 75),
+        "must_pass": bool(info.get("must_pass", True)),
+    }
     report(100, "Your game is ready")
     return game

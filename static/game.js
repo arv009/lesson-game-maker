@@ -21,7 +21,7 @@ function logAnswer(q, opts, isRight, tries, secs, hintUsed, firstWrong, game) {
   state.log.push({chapter: opts.levelIndex ?? null, boss: !!opts.boss, retry: !!q.retry, skill: cut(q.skill, 120),
     question: cut(q.question, 300), answer: cut(q.answer, 120), type: q.type || '', game: game || 'quest',
     first_try: !!isRight && tries === 1, correct: !!isRight, tries, hint: !!hintUsed, secs: Math.round(secs),
-    wrong: cut(firstWrong, 120)});
+    wrong: cut(firstWrong, 120), quiz: opts.quiz || '', quiz_try: opts.quizTry || 0});
 }
 
 // ---------- helpers ----------
@@ -279,7 +279,7 @@ function snapshot(nextChapter) {
   return {v: 1, chapter: nextChapter, chapters: CHAPTERS.length, run: RUN_ID, saved: Date.now(),
     teams: state.teams, streak: state.streak, bestStreak: state.bestStreak, correct: state.correct,
     answered: state.answered, hintsUsed: state.hintsUsed, levelPerfect: state.levelPerfect, step: state.step,
-    log: state.log, journal: [...journal]};
+    log: state.log, quizzes: state.quizzes, journal: [...journal]};
 }
 function saveProgress(data) {
   if (window.SAVE_PROGRESS) return window.SAVE_PROGRESS(data);
@@ -294,7 +294,7 @@ function restore(d) {
   RUN_ID = d.run || RUN_ID;
   Object.assign(state, {teams: d.teams, streak: d.streak || 0, bestStreak: d.bestStreak || 0, correct: d.correct || 0,
     answered: d.answered || 0, hintsUsed: d.hintsUsed || 0, levelPerfect: d.levelPerfect || [], step: d.step || 0,
-    log: d.log || []});
+    log: d.log || [], quizzes: d.quizzes || []});
   journal.splice(0, journal.length, ...(d.journal || []));
   renderScores();
 }
@@ -316,7 +316,8 @@ function toQuestion(b) {
 function start() {
   const saved = loadProgress();
   const beats = CHAPTERS.reduce((n, c) => n + c.beats.length, 0);
-  state.totalSteps = beats + CHAPTERS.length + 1 + G.boss.challenges.length;
+  const quizQs = CHAPTERS.reduce((n, c) => n + (c.quiz || []).length, 0) + (G.final_quiz || []).length;
+  state.totalSteps = beats + CHAPTERS.length + 1 + G.boss.challenges.length + quizQs;
   const teamInputs = TEAM_MODE
     ? `<div class="teams-setup"><h3>Name your teams</h3>${Array.from({length: G.num_teams || 2}, (_, i) =>
         `<input class="team-name" value="Team ${i + 1}" maxlength="20">`).join('')}</div>`
@@ -375,7 +376,7 @@ function showChapter(ci) {
 
 function playBeat(ci, bi) {
   const C = CHAPTERS[ci];
-  if (bi >= C.beats.length) return chapterComplete(ci);
+  if (bi >= C.beats.length) return (C.quiz && C.quiz.length) ? quizIntro(ci, 1) : chapterComplete(ci);
   const b = C.beats[bi];
   const next = () => { Narrator.stop(); playBeat(ci, bi + 1); };
   const header = `<div class="beat-top"><span class="level-tag">Chapter ${ci + 1}: ${esc(C.title)}</span>
@@ -420,6 +421,102 @@ function playBeat(ci, bi) {
   const btn = document.getElementById('cont');
   btn.focus();
   btn.onclick = () => { sfx.click(); next(); };
+}
+
+
+// ---------- quizzes (learning module) ----------
+// Chapter quiz after the lessons and a final quiz before the boss. No hints, no re-teaching.
+// Below the pass mark: review the chapter's lessons, then retake (questions and choices reshuffled).
+const MODULE = Object.assign({pass_mark: 75, must_pass: true}, G.module || {});
+state.quizzes = [];  // {kind, chapter, attempt, correct, total, pct, passed}
+
+function quizIntro(ci, attempt) {
+  const final = ci === null, C = final ? null : CHAPTERS[ci];
+  const list = final ? G.final_quiz : C.quiz;
+  const mins = Math.round(list.reduce((n, q) => n + timeFor(q), 0) / 60);
+  screen(`
+    <div class="quiz-card">
+      <div class="level-tag">${final ? 'Final quiz' : `Chapter ${ci + 1} quiz`}${attempt > 1 ? ` (try ${attempt})` : ''}</div>
+      <h2>${final ? 'Show what you learned in the whole lesson' : `Quiz: ${esc(C.title)}`}</h2>
+      <ul class="quiz-rules">
+        <li><b>${list.length} questions</b>${final ? ' from every chapter' : ' about this chapter'}</li>
+        <li>Passing score: <b>${MODULE.pass_mark}%</b> (${Math.ceil(list.length * MODULE.pass_mark / 100)} of ${list.length} right)</li>
+        <li>No hints and no re-teaching during the quiz. Each question has its own clock.</li>
+        <li>You will see the right answer after each question.</li>
+      </ul>
+      <p class="muted">About ${Math.max(1, mins)} minute${mins === 1 ? '' : 's'} if you use all the time. Take a breath. You can do this!</p>
+    </div>
+    <button class="btn primary big" id="startquiz">Start the quiz</button>`, 'quiz-screen');
+  narrate(`${final ? 'Final quiz.' : `Chapter ${ci + 1} quiz.`} ${list.length} questions. You need ${MODULE.pass_mark} percent to pass.`);
+  byId('startquiz').onclick = () => {
+    sfx.click();
+    const qs = (attempt > 1 ? shuffle(list) : list).map(q => ({...q,
+      skill: q.skill || (final ? 'Final quiz' : C.title)}));
+    const run = {correct: 0};
+    const ask = i => {
+      if (i >= qs.length) return quizResult(ci, attempt, run.correct, qs.length);
+      if (attempt === 1) advance();
+      askOne(qs[i], {label: final ? 'Final quiz' : `Chapter ${ci + 1} quiz`, quiz: final ? 'final' : 'chapter',
+                     quizTry: attempt, levelIndex: final ? undefined : ci, num: i + 1, of: qs.length},
+             ok => { if (ok) run.correct++; ask(i + 1); });
+    };
+    ask(0);
+  };
+}
+
+function quizResult(ci, attempt, correct, total) {
+  const final = ci === null;
+  const pct = Math.round(100 * correct / total), passed = pct >= MODULE.pass_mark;
+  state.quizzes.push({kind: final ? 'final' : 'chapter', chapter: final ? null : ci, attempt, correct, total, pct, passed});
+  if (passed) { sfx.win(); state.teams.forEach((_, i) => addPoints(i, pct === 100 ? 300 : 150, pct === 100 ? 'Perfect quiz!' : 'Quiz passed')); }
+  const canSkip = final || !MODULE.must_pass;
+  screen(`
+    <div class="medal ${passed ? 'gold' : ''}">${passed ? ICON.star : ICON.check}</div>
+    <h2>${final ? 'Final quiz' : `Chapter ${ci + 1} quiz`}: ${correct} of ${total} (${pct}%)</h2>
+    <div class="quiz-meter"><div style="width:${pct}%"></div><span style="left:${MODULE.pass_mark}%"></span></div>
+    ${passed
+      ? `<p class="big-line">You passed! ${pct === 100 ? 'A perfect score!' : 'Great work.'}</p>`
+      : `<div class="feedback teach">${avatar(GUIDE.name)}<p><b>Almost there!</b> You need ${MODULE.pass_mark}% to pass.
+          ${final ? 'Look back at the lessons you found hard. Your teacher can help too.' : "Let's look at the lessons again, then try the quiz one more time."}</p></div>`}
+    <div class="quiz-actions">
+      ${passed ? `<button class="btn primary big" id="qnext">${final ? 'Face the final boss' : 'Continue'}</button>`
+        : `${final ? '' : '<button class="btn primary big" id="qreview">Review the lessons and try again</button>'}
+           ${canSkip ? `<button class="btn ${final ? 'primary big' : 'ghost'}" id="qnext">${final ? 'Face the final boss' : 'Continue anyway'}</button>` : ''}`}
+    </div>`, 'quiz-screen');
+  narrate(passed ? `You passed with ${pct} percent!` : `You got ${pct} percent. You need ${MODULE.pass_mark} percent. Let's review and try again.`);
+  const go = () => { Narrator.stop(); final ? showBossIntro() : chapterComplete(ci); };
+  if (byId('qnext')) byId('qnext').onclick = go;
+  if (byId('qreview')) byId('qreview').onclick = () => reviewChapter(ci, attempt + 1);
+}
+
+// All of a chapter's lessons on one page, then the quiz again.
+function reviewChapter(ci, attempt) {
+  const C = CHAPTERS[ci];
+  const lessons = C.beats.filter(b => b.kind === 'lesson');
+  const missed = state.log.filter(a => a.quiz === 'chapter' && a.chapter === ci && a.quiz_try === attempt - 1 && !a.correct)
+    .map(a => a.skill);
+  screen(`
+    <div class="level-tag">Chapter ${ci + 1} review</div>
+    <h2>Let's look at the lessons again</h2>
+    ${avatar(GUIDE.name)}<p class="muted">Read each idea slowly. Open "Explain it more simply" if it helps.
+      ${missed.length ? `Pay extra attention to: <b>${esc([...new Set(missed)].join(', '))}</b>.` : ''}</p>
+    ${lessons.map((b, i) => `<div class="lesson-beat review-card ${missed.includes(b.key_term) ? 'focus' : ''}">
+        ${b.key_term ? `<div class="new-idea"><b>${esc(b.key_term)}</b></div>` : ''}
+        <p class="beat-text">${esc(b.text)}</p>
+        ${b.formula ? `<div class="formula">${esc('\\[' + b.formula + '\\]')}</div>` : ''}
+        ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
+        ${b.simpler ? `<button class="btn ghost small simpler-btn" data-i="${i}">Explain it more simply</button><div class="simpler" id="simpler-${i}" hidden>${esc(b.simpler)}</div>` : ''}
+        ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+      </div>`).join('')}
+    <div class="recap"><h3>Remember</h3><ul>${C.recap.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+    <button class="btn primary big" id="retake">I'm ready: retake the quiz</button>`, 'lesson-screen');
+  stage.querySelectorAll('.simpler-btn').forEach(b => b.onclick = () => { byId('simpler-' + b.dataset.i).hidden = false; b.remove(); });
+  byId('retake').onclick = () => quizIntro(ci, attempt);
+}
+
+function afterJournal() {
+  if (G.final_quiz && G.final_quiz.length) return quizIntro(null, 1);
+  showBossIntro();
 }
 
 function chapterComplete(ci) {
@@ -495,13 +592,13 @@ function askOne(q, opts, onDone) {
     ${opts.boss ? bossHeader() : opts.header || ''}
     ${q.setup ? `${avatar(q.speaker || 'Narrator')}<div class="storybook small"><p>${esc(q.setup)}</p></div>` : ''}
     <div class="q-top">
-      <span class="level-tag">${esc(opts.label)}${opts.boss ? `: question ${opts.num} of ${opts.of}` : ': check your understanding'}${q.retry ? ' (rematch)' : ''}</span>
+      <span class="level-tag">${esc(opts.label)}${opts.boss || opts.quiz ? `: question ${opts.num} of ${opts.of}` : ': check your understanding'}${q.retry ? ' (rematch)' : ''}</span>
       ${TEAM_MODE ? `<span class="turn-tag">${esc(team().name)}'s turn</span>` : ''}
     </div>
     ${clockHTML(limit)}
     <h2 class="question">${esc(q.question).replace(/_{3,}/g, '<span class="blank">______</span>')}</h2>
     ${answerUI}
-    <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
+    ${opts.quiz ? '' : '<div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>'}
     <div id="feedback"></div>`, opts.boss ? 'boss-fight' : 'question-screen');
 
   const spokenChoices = q.type === 'multiple_choice' ? ' ' + shown.map((c, i) => `${letters[i]}. ${c}.`).join(' ') : q.type === 'true_false' ? ' True or false?' : '';
@@ -515,7 +612,7 @@ function askOne(q, opts, onDone) {
     document.getElementById('hint')?.replaceWith(Object.assign(document.createElement('div'),
       {className: 'hint', innerHTML: `<b>Hint:</b> ${esc(q.hint)}`}));
   }
-  hintBtn.onclick = () => { showHint(); narrate(`Hint. ${q.hint}`); };
+  if (hintBtn) hintBtn.onclick = () => { showHint(); narrate(`Hint. ${q.hint}`); };
 
   function finish(isRight, picked) {
     if (locked) return;
@@ -1027,7 +1124,7 @@ function askQuestions(list, qi, done, opts) {
 // ---------- matching round ----------
 function showMatching() {
   const pairs = G.matching_round;
-  if (!pairs || !pairs.length) { advance(); return showBossIntro(); }
+  if (!pairs || !pairs.length) { advance(); return afterJournal(); }
   let selected = null, matched = 0, mistakes = 0;
   const t0 = Date.now();
   const terms = shuffle(pairs.map((p, i) => ({i, text: p.term})));
@@ -1062,9 +1159,9 @@ function showMatching() {
         document.getElementById('match-done').innerHTML = `
           <div class="feedback good pop"><h3>Journal complete${mistakes ? '' : ' with no mistakes'}!</h3>
           ${bonus ? `<p>No-mistakes bonus: +${bonus}</p>` : ''}
-          <button class="btn primary big danger-btn" id="boss">Face the final boss</button></div>`;
+          <button class="btn primary big ${G.final_quiz && G.final_quiz.length ? '' : 'danger-btn'}" id="boss">${G.final_quiz && G.final_quiz.length ? 'Take the final quiz' : 'Face the final boss'}</button></div>`;
         narrate(`Journal complete! Now get ready. The final challenge is waiting.`);
-        document.getElementById('boss').onclick = showBossIntro;
+        document.getElementById('boss').onclick = afterJournal;
       }
     } else {
       mistakes++; sfx.wrong();
@@ -1153,7 +1250,7 @@ async function finale() {
   const accuracy = Math.round(pct * 100);
   if (window.REPORT_SCORE) window.REPORT_SCORE({run: RUN_ID, score: state.teams[0].score, correct: state.correct,
     answered: state.answered, best_streak: state.bestStreak, stars, boss: state.bossBeaten, hints: state.hintsUsed,
-    answers: state.log});
+    answers: state.log, quizzes: state.quizzes});
   const entries = state.teams.map(t => ({name: t.name, score: t.score, accuracy}));
   const hof = await saveScores(entries);
   const top = Math.max(...state.teams.map(t => t.score));

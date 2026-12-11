@@ -11,8 +11,16 @@ Philippines where the student is the hero and a guide character teaches them one
 - **Built to compete**: a leaderboard for every game, a class ranking, XP and levels (Rookie to
   Grandmaster), a trophy case of badges, and a daily play streak. Teachers see every student's
   plays, best score and accuracy, and can open or close a game.
+- **A learning module, self-paced**: each chapter teaches with story, lessons and practice questions
+  (a wrong answer makes the guide re-teach), then ends with a **chapter quiz** (5, 7 or 10 questions, no
+  hints, no re-teaching). Below the passing score (the teacher picks it, e.g. 75%), the student reviews the
+  chapter's lessons and retakes the quiz; the teacher decides whether passing is needed to unlock the next
+  chapter. A **final quiz** (10, 15 or 20 questions) covers the whole lesson before the boss battle.
+  Only questions are timed: 30 seconds to 6 minutes each, by difficulty.
+- **Continue later**: progress is saved after every chapter (to the student's account, or on the device in
+  the offline file), so students pick up where they stopped.
 - **Teacher dashboard**: every answer is recorded, so teachers see each student's status (needs help,
-  on track, doing great, not started), first-try accuracy, plays, hints and progress over time; which skills
+  on track, doing great, not started), first-try accuracy, plays, hints, where they stopped and progress over time; chapter and final quiz results (pass rates, tries, who has not passed); which skills
   the class finds hardest; the hardest questions with the most common wrong answers; a page for each student;
   and CSV downloads for Excel or Google Sheets.
 - **Ask MathLaro AI**: teachers ask questions about their class in English or Filipino ("Who needs help

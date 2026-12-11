@@ -39,11 +39,23 @@ def engine():
             url = f"sqlite:///{BASE / 'data' / 'lesson_games.db'}"
         _engine = create_engine(url, pool_pre_ping=True)
         _create_tables()
+        _add_missing_columns()
     return _engine
 
 
 def using_shared_database() -> bool:
     return bool(os.environ.get("DATABASE_URL", "").strip())
+
+
+def _add_missing_columns() -> None:
+    """Columns added after a table was first created (existing databases need them added)."""
+    from sqlalchemy import inspect
+    have = {c["name"] for c in inspect(_engine).get_columns("answers")}
+    with _engine.begin() as c:
+        if "quiz" not in have:
+            c.execute(text("ALTER TABLE answers ADD COLUMN quiz TEXT NOT NULL DEFAULT ''"))
+        if "quiz_try" not in have:
+            c.execute(text("ALTER TABLE answers ADD COLUMN quiz_try INTEGER NOT NULL DEFAULT 0"))
 
 
 def _create_tables() -> None:
@@ -69,6 +81,10 @@ def _create_tables() -> None:
             first_try INTEGER NOT NULL, correct INTEGER NOT NULL, tries INTEGER NOT NULL, hint INTEGER NOT NULL,
             secs INTEGER NOT NULL, wrong TEXT NOT NULL, created BIGINT NOT NULL)"""))
         c.execute(text("CREATE INDEX IF NOT EXISTS answers_game ON answers (game_id)"))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS quiz_results (
+            id TEXT PRIMARY KEY, run_id TEXT NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
+            kind TEXT NOT NULL, chapter INTEGER, attempt INTEGER NOT NULL, correct INTEGER NOT NULL,
+            total INTEGER NOT NULL, pct INTEGER NOT NULL, passed INTEGER NOT NULL, created BIGINT NOT NULL)"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
             student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
             PRIMARY KEY (student_id, game_id))"""))
@@ -136,8 +152,12 @@ def save_game(game_id: str, teacher_id: str | None, game: dict, code: str | None
 
 def ensure_sample(game_id: str, game: dict, code: str = "SAMPLE") -> None:
     """The built-in demo game anyone can join with the code SAMPLE."""
-    if not _rows("SELECT id FROM games WHERE id = :id", id=game_id):
+    rows = _rows("SELECT data FROM games WHERE id = :id", id=game_id)
+    if not rows:
         save_game(game_id, None, game, code)
+    elif json.loads(rows[0]["data"]) != game:  # the sample file was updated: refresh it, keep its code and scores
+        _run("UPDATE games SET data = :d, title = :t WHERE id = :id",
+             d=json.dumps(game, ensure_ascii=False), t=game.get("title", "Sample"), id=game_id)
 
 
 def get_game(game_id: str) -> dict | None:
@@ -160,7 +180,7 @@ def set_open(game_id: str, is_open: bool) -> None:
 
 
 def delete_game(game_id: str) -> None:
-    for table, col in (("progress", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
+    for table, col in (("progress", "game_id"), ("quiz_results", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
@@ -196,7 +216,30 @@ def record_attempt(game_id: str, student_id: str, r: dict) -> bool:
          a=int(r.get("answered", 0)), bs=int(r.get("best_streak", 0)), st=int(r.get("stars", 0)),
          b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=int(time.time()))
     _save_answers(run_id, game_id, student_id, r.get("answers"))
+    _save_quizzes(run_id, game_id, student_id, r.get("quizzes"))
     return True
+
+
+def _save_quizzes(run_id: str, game_id: str, student_id: str, quizzes) -> None:
+    if not isinstance(quizzes, list):
+        return
+    now, rows = int(time.time()), []
+    for q in quizzes[:100]:
+        if not isinstance(q, dict) or not q.get("total"):
+            continue
+        ch = q.get("chapter")
+        total = max(1, min(int(q["total"]), 100))
+        correct = max(0, min(int(q.get("correct") or 0), total))
+        rows.append(dict(id=uuid.uuid4().hex, run=run_id, g=game_id, s=student_id,
+                         kind="final" if q.get("kind") == "final" else "chapter",
+                         ch=int(ch) if isinstance(ch, (int, float)) else None,
+                         att=max(1, min(int(q.get("attempt") or 1), 50)), c=correct, tot=total,
+                         pct=round(100 * correct / total), ok=int(bool(q.get("passed"))), t=now))
+    if rows:
+        with engine().begin() as c:
+            c.execute(text("INSERT INTO quiz_results (id, run_id, game_id, student_id, kind, chapter, attempt, "
+                           "correct, total, pct, passed, created) VALUES (:id, :run, :g, :s, :kind, :ch, :att, "
+                           ":c, :tot, :pct, :ok, :t)"), rows)
 
 
 def _save_answers(run_id: str, game_id: str, student_id: str, answers) -> None:
@@ -216,13 +259,22 @@ def _save_answers(run_id: str, game_id: str, student_id: str, answers) -> None:
                          mode=str(a.get("game", ""))[:20], ft=int(bool(a.get("first_try"))),
                          ok=int(bool(a.get("correct"))), tries=max(0, min(int(a.get("tries") or 0), 20)),
                          hint=int(bool(a.get("hint"))), secs=max(0, min(int(a.get("secs") or 0), 3600)),
-                         wrong=str(a.get("wrong", ""))[:120], t=now))
+                         wrong=str(a.get("wrong", ""))[:120], quiz=str(a.get("quiz", ""))[:10],
+                         qtry=max(0, min(int(a.get("quiz_try") or 0), 50)), t=now))
     if rows:
         with engine().begin() as c:
             c.execute(text("INSERT INTO answers (id, run_id, game_id, student_id, chapter, boss, retry, skill, "
-                           "question, answer, qtype, mode, first_try, correct, tries, hint, secs, wrong, created) "
+                           "question, answer, qtype, mode, first_try, correct, tries, hint, secs, wrong, quiz, quiz_try, created) "
                            "VALUES (:id, :run, :g, :s, :ch, :boss, :retry, :skill, :q, :ans, :qt, :mode, :ft, "
-                           ":ok, :tries, :hint, :secs, :wrong, :t)"), rows)
+                           ":ok, :tries, :hint, :secs, :wrong, :quiz, :qtry, :t)"), rows)
+
+
+def teacher_quizzes(teacher_id: str) -> list[dict]:
+    """Quiz results from finished play-throughs of this teacher's games."""
+    return _rows("""SELECT q.run_id, q.game_id, g.title, q.student_id, u.name, q.kind, q.chapter, q.attempt,
+                q.correct, q.total, q.pct, q.passed, q.created
+            FROM quiz_results q JOIN users u ON u.id = q.student_id JOIN games g ON g.id = q.game_id
+            WHERE g.teacher_id = :t ORDER BY q.created""", t=teacher_id)
 
 
 # ------------------------------------------------------------------ save and continue
@@ -267,7 +319,7 @@ def teacher_answers(teacher_id: str) -> list[dict]:
     """Every answered question in this teacher's games."""
     return _rows("""SELECT a.run_id, a.game_id, g.title, a.student_id, u.name, a.chapter, a.boss, a.retry,
                 a.skill, a.question, a.answer, a.qtype, a.mode, a.first_try, a.correct, a.tries, a.hint,
-                a.secs, a.wrong, a.created
+                a.secs, a.wrong, a.quiz, a.quiz_try, a.created
             FROM answers a JOIN users u ON u.id = a.student_id JOIN games g ON g.id = a.game_id
             WHERE g.teacher_id = :t ORDER BY a.created""", t=teacher_id)
 

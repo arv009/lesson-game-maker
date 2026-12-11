@@ -162,10 +162,75 @@
         "Equivalent fractions show the same amount, like \\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{4}{8} \\).",
         "Multiply the top and bottom by the same number to make an equivalent fraction."
       ],
+      "quiz": [
+        {
+          "type": "multiple_choice",
+          "question": "Lola Nena cuts a cassava cake into 6 equal pieces. Ana eats 1 piece. What fraction of the cake did Ana eat?",
+          "choices": [
+            "\\( \\frac{1}{6} \\)",
+            "\\( \\frac{6}{1} \\)",
+            "\\( \\frac{1}{5} \\)",
+            "\\( \\frac{5}{6} \\)"
+          ],
+          "answer": "\\( \\frac{1}{6} \\)",
+          "hint": "The bottom number is how many equal pieces in all.",
+          "explanation": "There are 6 equal pieces and Ana ate 1, so she ate \\( \\frac{1}{6} \\).",
+          "time_limit": 60,
+          "skill": "Fraction"
+        },
+        {
+          "type": "true_false",
+          "question": "\\( \\frac{2}{4} \\) is equal to \\( \\frac{1}{2} \\).",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "True",
+          "hint": "Divide the top and bottom of \\( \\frac{2}{4} \\) by 2.",
+          "explanation": "\\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{1}{2} \\) because \\( 2 \\div 2 = 1 \\) and \\( 4 \\div 2 = 2 \\).",
+          "time_limit": 45,
+          "skill": "Equivalent fractions"
+        },
+        {
+          "type": "number",
+          "question": "\\( \\frac{3}{5} \\) \\( = \\) \\( \\frac{?}{10} \\). What is the missing top number?",
+          "choices": [],
+          "answer": "6",
+          "hint": "The bottom went from 5 to 10. That is times 2.",
+          "explanation": "\\( 5 \\times 2 = 10 \\), so the top is \\( 3 \\times 2 = 6 \\).",
+          "time_limit": 90,
+          "skill": "Equivalent fractions"
+        },
+        {
+          "type": "multiple_choice",
+          "question": "Which fraction is equal to \\( \\frac{2}{3} \\)?",
+          "choices": [
+            "\\( \\frac{4}{6} \\)",
+            "\\( \\frac{2}{6} \\)",
+            "\\( \\frac{3}{4} \\)",
+            "\\( \\frac{4}{3} \\)"
+          ],
+          "answer": "\\( \\frac{4}{6} \\)",
+          "hint": "Multiply the top and the bottom by the same number.",
+          "explanation": "\\( \\frac{2}{3} \\) \\( = \\) \\( \\frac{4}{6} \\) (top and bottom times 2).",
+          "time_limit": 60,
+          "skill": "Equivalent fractions"
+        },
+        {
+          "type": "number",
+          "question": "A bilao of pancit is shared equally by 8 people. 3 people have eaten their share. What fraction of the pancit is eaten? Type it like 3/8.",
+          "choices": [],
+          "answer": "3/8",
+          "hint": "How many equal shares in all? How many are eaten?",
+          "explanation": "3 out of 8 equal shares are eaten: \\( \\frac{3}{8} \\).",
+          "time_limit": 90,
+          "skill": "Fraction"
+        }
+      ],
       "image": {
         "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Loboc_Bohol_2.jpg/1280px-Loboc_Bohol_2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
         "alt": "Loboc",
-        "credit": "Wikimedia Commons",
+        "credit": "P199 / CC BY-SA 3.0",
         "page": "https://commons.wikimedia.org/wiki/File:Loboc_Bohol_2.jpg"
       }
     },
@@ -321,6 +386,71 @@
         "To add like fractions, add the numerators and keep the denominator.",
         "\\( \\frac{a}{c} \\) \\( + \\) \\( \\frac{b}{c} \\) \\( = \\) \\( \\frac{a+b}{c} \\).",
         "Simplify by dividing the top and bottom by the same number."
+      ],
+      "quiz": [
+        {
+          "type": "multiple_choice",
+          "question": "\\( \\frac{1}{5} \\) \\( + \\) \\( \\frac{2}{5} \\) \\( = \\) ?",
+          "choices": [
+            "\\( \\frac{3}{5} \\)",
+            "\\( \\frac{3}{10} \\)",
+            "\\( \\frac{2}{5} \\)",
+            "\\( \\frac{1}{10} \\)"
+          ],
+          "answer": "\\( \\frac{3}{5} \\)",
+          "hint": "Add only the top numbers. The bottom stays the same.",
+          "explanation": "\\( 1 + 2 = 3 \\), and the bottom stays 5: \\( \\frac{3}{5} \\).",
+          "time_limit": 60,
+          "skill": "Adding like fractions"
+        },
+        {
+          "type": "number",
+          "question": "\\( \\frac{2}{7} \\) \\( + \\) \\( \\frac{3}{7} \\) \\( = \\) ? Type your answer like 5/7.",
+          "choices": [],
+          "answer": "5/7",
+          "hint": "Same bottom number, so add the tops.",
+          "explanation": "\\( 2 + 3 = 5 \\), so the answer is \\( \\frac{5}{7} \\).",
+          "time_limit": 75,
+          "skill": "Adding like fractions"
+        },
+        {
+          "type": "multiple_choice",
+          "question": "What is \\( \\frac{4}{8} \\) in simplest form?",
+          "choices": [
+            "\\( \\frac{1}{2} \\)",
+            "\\( \\frac{2}{4} \\)",
+            "\\( \\frac{1}{4} \\)",
+            "\\( \\frac{8}{4} \\)"
+          ],
+          "answer": "\\( \\frac{1}{2} \\)",
+          "hint": "Divide the top and bottom by the biggest number that goes into both.",
+          "explanation": "Divide both by 4: \\( \\frac{4}{8} \\) \\( = \\) \\( \\frac{1}{2} \\).",
+          "time_limit": 60,
+          "skill": "Simplest form"
+        },
+        {
+          "type": "true_false",
+          "question": "To add \\( \\frac{1}{4} \\) and \\( \\frac{2}{4} \\), you add the bottom numbers too, so the answer is \\( \\frac{3}{8} \\).",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "False",
+          "hint": "Do the pieces change size when you add them?",
+          "explanation": "False. The pieces stay fourths: \\( \\frac{1}{4} \\) \\( + \\) \\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{3}{4} \\).",
+          "time_limit": 45,
+          "skill": "Adding like fractions"
+        },
+        {
+          "type": "number",
+          "question": "Mang Ramon paints \\( \\frac{3}{10} \\) of a fence in the morning and \\( \\frac{5}{10} \\) in the afternoon. What fraction did he paint in all? Write it in simplest form.",
+          "choices": [],
+          "answer": "4/5",
+          "hint": "Add the tops, then divide the top and bottom by 2.",
+          "explanation": "\\( \\frac{3}{10} \\) \\( + \\) \\( \\frac{5}{10} \\) \\( = \\) \\( \\frac{8}{10} \\) \\( = \\) \\( \\frac{4}{5} \\).",
+          "time_limit": 150,
+          "skill": "Simplest form"
+        }
       ],
       "image": {
         "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Banaue-terrace.JPG/1280px-Banaue-terrace.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
@@ -484,6 +614,71 @@
         "The LCD is the smallest number both denominators divide into.",
         "Rewrite, add the numerators, then simplify."
       ],
+      "quiz": [
+        {
+          "type": "multiple_choice",
+          "question": "What is the least common denominator of \\( \\frac{1}{2} \\) and \\( \\frac{1}{3} \\)?",
+          "choices": [
+            "6",
+            "5",
+            "3",
+            "12"
+          ],
+          "answer": "6",
+          "hint": "Find the smallest number that both 2 and 3 go into.",
+          "explanation": "2 and 3 both go into 6, and nothing smaller works.",
+          "time_limit": 60,
+          "skill": "Least common denominator"
+        },
+        {
+          "type": "number",
+          "question": "\\( \\frac{1}{2} \\) \\( + \\) \\( \\frac{1}{4} \\) \\( = \\) ? Type a fraction like 3/4.",
+          "choices": [],
+          "answer": "3/4",
+          "hint": "Change \\( \\frac{1}{2} \\) into fourths first.",
+          "explanation": "\\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{2}{4} \\), and \\( \\frac{2}{4} \\) \\( + \\) \\( \\frac{1}{4} \\) \\( = \\) \\( \\frac{3}{4} \\).",
+          "time_limit": 120,
+          "skill": "Adding unlike fractions"
+        },
+        {
+          "type": "multiple_choice",
+          "question": "\\( \\frac{1}{3} \\) \\( + \\) \\( \\frac{1}{6} \\) \\( = \\) ?",
+          "choices": [
+            "\\( \\frac{1}{2} \\)",
+            "\\( \\frac{2}{9} \\)",
+            "\\( \\frac{2}{6} \\)",
+            "\\( \\frac{1}{9} \\)"
+          ],
+          "answer": "\\( \\frac{1}{2} \\)",
+          "hint": "The LCD is 6. Change \\( \\frac{1}{3} \\) into sixths.",
+          "explanation": "\\( \\frac{2}{6} \\) \\( + \\) \\( \\frac{1}{6} \\) \\( = \\) \\( \\frac{3}{6} \\) \\( = \\) \\( \\frac{1}{2} \\).",
+          "time_limit": 120,
+          "skill": "Adding unlike fractions"
+        },
+        {
+          "type": "true_false",
+          "question": "\\( \\frac{2}{3} \\) \\( + \\) \\( \\frac{1}{4} \\) \\( = \\) \\( \\frac{11}{12} \\)",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "True",
+          "hint": "The LCD of 3 and 4 is 12.",
+          "explanation": "True: \\( \\frac{8}{12} \\) \\( + \\) \\( \\frac{3}{12} \\) \\( = \\) \\( \\frac{11}{12} \\).",
+          "time_limit": 120,
+          "skill": "Adding unlike fractions"
+        },
+        {
+          "type": "number",
+          "question": "Juan walks \\( \\frac{1}{2} \\) km to the palengke and then \\( \\frac{1}{3} \\) km to school. How many km did he walk in all? Type a fraction.",
+          "choices": [],
+          "answer": "5/6",
+          "hint": "Use sixths: the LCD of 2 and 3 is 6.",
+          "explanation": "\\( \\frac{3}{6} \\) \\( + \\) \\( \\frac{2}{6} \\) \\( = \\) \\( \\frac{5}{6} \\) km.",
+          "time_limit": 180,
+          "skill": "Adding unlike fractions"
+        }
+      ],
       "image": {
         "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Tagbilaran_skyline.JPG/1280px-Tagbilaran_skyline.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
         "alt": "Tagbilaran",
@@ -604,6 +799,134 @@
       "url": "https://en.wikipedia.org/wiki/Fraction"
     }
   ],
+  "final_quiz": [
+    {
+      "type": "multiple_choice",
+      "question": "In \\( \\frac{5}{8} \\), what does the 8 tell us?",
+      "choices": [
+        "The whole is cut into 8 equal parts",
+        "We took 8 parts",
+        "There are 8 wholes",
+        "8 people ate"
+      ],
+      "answer": "The whole is cut into 8 equal parts",
+      "hint": "The bottom number (denominator) is how many equal parts make the whole.",
+      "explanation": "The denominator tells how many equal parts make one whole.",
+      "time_limit": 45,
+      "skill": "Fraction"
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Which fraction is equal to \\( \\frac{3}{4} \\)?",
+      "choices": [
+        "\\( \\frac{6}{8} \\)",
+        "\\( \\frac{3}{8} \\)",
+        "\\( \\frac{4}{3} \\)",
+        "\\( \\frac{6}{4} \\)"
+      ],
+      "answer": "\\( \\frac{6}{8} \\)",
+      "hint": "Multiply the top and bottom by the same number.",
+      "explanation": "\\( \\frac{3}{4} \\) \\( = \\) \\( \\frac{6}{8} \\) (both times 2).",
+      "time_limit": 60,
+      "skill": "Equivalent fractions"
+    },
+    {
+      "type": "number",
+      "question": "\\( \\frac{2}{9} \\) \\( + \\) \\( \\frac{4}{9} \\) \\( = \\) ? Write it in simplest form.",
+      "choices": [],
+      "answer": "2/3",
+      "hint": "Add the tops, then simplify by dividing by 3.",
+      "explanation": "\\( \\frac{6}{9} \\) \\( = \\) \\( \\frac{2}{3} \\).",
+      "time_limit": 120,
+      "skill": "Simplest form"
+    },
+    {
+      "type": "true_false",
+      "question": "\\( \\frac{5}{10} \\) in simplest form is \\( \\frac{1}{2} \\).",
+      "choices": [
+        "True",
+        "False"
+      ],
+      "answer": "True",
+      "hint": "Divide the top and bottom by 5.",
+      "explanation": "True: \\( 5 \\div 5 = 1 \\) and \\( 10 \\div 5 = 2 \\).",
+      "time_limit": 45,
+      "skill": "Simplest form"
+    },
+    {
+      "type": "number",
+      "question": "\\( \\frac{2}{5} \\) \\( = \\) \\( \\frac{?}{15} \\). What is the missing top number?",
+      "choices": [],
+      "answer": "6",
+      "hint": "5 times what is 15?",
+      "explanation": "\\( 5 \\times 3 = 15 \\), so the top is \\( 2 \\times 3 = 6 \\).",
+      "time_limit": 90,
+      "skill": "Equivalent fractions"
+    },
+    {
+      "type": "multiple_choice",
+      "question": "What is the least common denominator of \\( \\frac{1}{4} \\) and \\( \\frac{1}{6} \\)?",
+      "choices": [
+        "12",
+        "24",
+        "10",
+        "2"
+      ],
+      "answer": "12",
+      "hint": "List the multiples of 4 and of 6. Which comes first in both lists?",
+      "explanation": "4: 4, 8, 12... and 6: 6, 12... The first match is 12.",
+      "time_limit": 90,
+      "skill": "Least common denominator"
+    },
+    {
+      "type": "number",
+      "question": "\\( \\frac{1}{4} \\) \\( + \\) \\( \\frac{1}{6} \\) \\( = \\) ? Type a fraction.",
+      "choices": [],
+      "answer": "5/12",
+      "hint": "Use twelfths.",
+      "explanation": "\\( \\frac{3}{12} \\) \\( + \\) \\( \\frac{2}{12} \\) \\( = \\) \\( \\frac{5}{12} \\).",
+      "time_limit": 150,
+      "skill": "Adding unlike fractions"
+    },
+    {
+      "type": "multiple_choice",
+      "question": "\\( \\frac{3}{8} \\) \\( + \\) \\( \\frac{1}{8} \\) \\( = \\) ? (simplest form)",
+      "choices": [
+        "\\( \\frac{1}{2} \\)",
+        "\\( \\frac{4}{16} \\)",
+        "\\( \\frac{3}{8} \\)",
+        "\\( \\frac{1}{4} \\)"
+      ],
+      "answer": "\\( \\frac{1}{2} \\)",
+      "hint": "Add the tops, then simplify.",
+      "explanation": "\\( \\frac{4}{8} \\) \\( = \\) \\( \\frac{1}{2} \\).",
+      "time_limit": 75,
+      "skill": "Adding like fractions"
+    },
+    {
+      "type": "number",
+      "question": "Ate Joy buys \\( \\frac{1}{4} \\) kilo of sugar and \\( \\frac{1}{2} \\) kilo of flour at the sari-sari store. How many kilos is that in all?",
+      "choices": [],
+      "answer": "3/4",
+      "hint": "Change \\( \\frac{1}{2} \\) into fourths.",
+      "explanation": "\\( \\frac{1}{4} \\) \\( + \\) \\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{3}{4} \\) kilo.",
+      "time_limit": 150,
+      "skill": "Adding unlike fractions"
+    },
+    {
+      "type": "true_false",
+      "question": "\\( \\frac{1}{2} \\) \\( + \\) \\( \\frac{1}{3} \\) \\( = \\) \\( \\frac{2}{5} \\)",
+      "choices": [
+        "True",
+        "False"
+      ],
+      "answer": "False",
+      "hint": "Never add the bottom numbers. Find the LCD first.",
+      "explanation": "False: \\( \\frac{3}{6} \\) \\( + \\) \\( \\frac{2}{6} \\) \\( = \\) \\( \\frac{5}{6} \\).",
+      "time_limit": 90,
+      "skill": "Adding unlike fractions"
+    }
+  ],
   "image": {
     "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Chocolate_Hills_Bohol.JPG/1280px-Chocolate_Hills_Bohol.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
     "alt": "Chocolate Hills",
@@ -613,5 +936,9 @@
   "play_mode": "Individual",
   "num_teams": 2,
   "research_notes": "",
-  "language": "English"
+  "language": "English",
+  "module": {
+    "pass_mark": 75,
+    "must_pass": true
+  }
 }
