@@ -18,6 +18,7 @@ from html import escape
 from pathlib import Path
 
 import anthropic
+import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -273,6 +274,67 @@ def profile_page(user: dict, level: int | None) -> None:
                     st.rerun()
 
 
+def sections_page(teacher_id: str) -> None:
+    """Make sections (class groups) and put students in them."""
+    st.markdown("Make one section for each class you handle, e.g. **Grade 5 - Sampaguita**. Give each section "
+                "its code: students type it in **Join a game** to put themselves in that section. You can also "
+                "put students in a section yourself below.")
+    with st.form("new_section", clear_on_submit=True):
+        a, b = st.columns([4, 1], vertical_alignment="bottom")
+        name = a.text_input("New section name", max_chars=40, placeholder="e.g. Grade 5 - Sampaguita")
+        if b.form_submit_button("Add section", type="primary", width="stretch"):
+            try:
+                db.create_section(teacher_id, name)
+                st.toast("Section added")
+            except ValueError as e:
+                st.error(str(e))
+    sections = db.teacher_sections(teacher_id)
+    if not sections:
+        st.info("No sections yet. Add your first one above.")
+    for sec in sections:
+        with st.container(border=True):
+            a, b, c = st.columns([3, 2, 1], vertical_alignment="center")
+            a.markdown(f"**{escape(sec['name'])}**  \n{sec['students']} student{'s' if sec['students'] != 1 else ''}")
+            b.markdown(f"Section code: **{sec['code']}**")
+            with c.popover("Edit", width="stretch"):
+                new = st.text_input("Rename", value=sec["name"], key=f"ren-{sec['id']}", max_chars=40)
+                if st.button("Save name", key=f"rens-{sec['id']}"):
+                    try:
+                        db.rename_section(teacher_id, sec["id"], new)
+                        st.rerun()
+                    except ValueError as e:
+                        st.error(str(e))
+                st.caption("Deleting a section keeps its students and all their scores. They just have no section.")
+                if st.button("Delete section", key=f"del-{sec['id']}"):
+                    db.delete_section(teacher_id, sec["id"])
+                    st.rerun()
+
+    students = db.teacher_students(teacher_id)
+    st.subheader("Students and their sections")
+    if not students:
+        st.info("No students yet. Students show here after they join one of your games or sections.")
+        return
+    if not sections:
+        st.caption("Add a section first, then choose a section for each student here.")
+        return
+    none = "No section"
+    by_name = {s["name"]: s["id"] for s in sections}
+    table = pd.DataFrame([{"Student": r["name"], "Username": r["username"], "Section": r["section"] or none}
+                          for r in students])
+    st.caption("Change a student's section in the Section column, then click Save. Each student has one section.")
+    edited = st.data_editor(table, hide_index=True, width="stretch", key="sec_editor", disabled=["Student", "Username"],
+                            column_config={"Section": st.column_config.SelectboxColumn(
+                                options=[*by_name, none], required=True)})
+    changed = [(r, new) for r, new in zip(students, edited["Section"]) if new != (r["section"] or none)]
+    if st.button(f"Save ({len(changed)} change{'s' if len(changed) != 1 else ''})", type="primary",
+                 disabled=not changed):
+        for r, new in changed:
+            db.set_section(teacher_id, r["student_id"], by_name.get(new))
+        st.session_state.pop("sec_editor", None)
+        st.toast("Sections saved")
+        st.rerun()
+
+
 SUGGESTED = ["Who needs help the most, and with what?",
              "Which skills should I re-teach this week?",
              "What mistakes are students making on the hardest questions?",
@@ -287,9 +349,12 @@ def class_assistant(data: dict) -> None:
     st.caption("Ask anything about progress, weak skills or mistakes, in English or Filipino. The AI reads the "
                "dashboard data above (student names, scores and answers) and answers from it. Check important "
                "decisions against the dashboard.")
-    scope = "all games" if st.session_state.get("dash_game", "all") == "all" else \
-        f"game: {data['roster'].title.iloc[0]}"
-    chat_key = f"ai_chat_{st.session_state.get('dash_game', 'all')}"
+    game_pick, sec_pick = st.session_state.get("dash_game", "all"), st.session_state.get("dash_section", "all")
+    scope = "all games" if game_pick == "all" or data["roster"].empty else f"game: {data['roster'].title.iloc[0]}"
+    if sec_pick != "all":
+        scope += ", students with no section" if sec_pick == dashboard.NO_SECTION else \
+            f", section: {next((s['name'] for s in db.teacher_sections(user['id']) if s['id'] == sec_pick), '')}"
+    chat_key = f"ai_chat_{game_pick}_{sec_pick}"
     chat = st.session_state.setdefault(chat_key, [])
     for m in chat:
         with st.chat_message(m["role"]):
@@ -396,9 +461,10 @@ if user["role"] == "teacher":
         st.session_state.t_game = game_id
         st.session_state.t_new = None
 
-    st.radio("View", ["dash", "games", "make", "profile"], key="t_view", horizontal=True, label_visibility="collapsed",
-             format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "make": "Make a game",
-                          "profile": "My profile"}.get)
+    st.radio("View", ["dash", "games", "sections", "make", "profile"], key="t_view", horizontal=True,
+             label_visibility="collapsed",
+             format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "sections": "My sections",
+                          "make": "Make a game", "profile": "My profile"}.get)
 
     new = st.session_state.get("t_new")
     if new and st.session_state.t_view == "make":
@@ -507,9 +573,12 @@ if user["role"] == "teacher":
     elif st.session_state.t_view == "profile":
         profile_page(user, None)
 
+    elif st.session_state.t_view == "sections":
+        sections_page(user["id"])
+
     elif st.session_state.t_view == "dash":
         data = dashboard.render(user["id"], mine)
-        if data is not None and not data["roster"].empty:
+        if data is not None and not dashboard.students_table(data).empty:
             class_assistant(data)
 
     elif not mine:
@@ -592,15 +661,25 @@ else:
     if view == "join":
         with st.form("join"):
             st.subheader("Join a game")
-            code = st.text_input("Type the game code from your teacher", max_chars=8, placeholder="e.g. K7M2QX")
+            code = st.text_input("Type the game code or section code from your teacher", max_chars=8,
+                                 placeholder="e.g. K7M2QX")
             if st.form_submit_button("Join", type="primary"):
                 try:
                     game = db.join_by_code(me, code)
+                    if "section" in game:
+                        st.session_state.s_joined_section = game["section"]
+                        st.rerun()
                     st.session_state.s_game = game["id"]
                     st.session_state.s_jump = "play"  # switch views on the next run
                     st.rerun()
                 except ValueError as e:
                     st.error(str(e))
+        if st.session_state.get("s_joined_section"):
+            st.success(f"You are now in section {st.session_state.pop('s_joined_section')}. "
+                       "Ask your teacher for the game code to start playing.")
+        mine_sec = db.student_sections(me)
+        if mine_sec:
+            st.caption("My section: " + "; ".join(f"{s['name']} ({s['teacher']})" for s in mine_sec))
         st.caption("No code yet? Try the practice game with the code SAMPLE.")
 
     elif not joined_games:

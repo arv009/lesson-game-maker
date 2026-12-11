@@ -23,7 +23,11 @@ MIN_ANSWERS = 3   # fewer answers than this = not enough data to judge a skill
 
 
 # ---------------------------------------------------------------- data
-def load(teacher_id: str, game_id: str | None = None) -> dict[str, pd.DataFrame]:
+NO_SECTION = "none"
+
+
+def load(teacher_id: str, game_id: str | None = None, section: str | None = None) -> dict[str, pd.DataFrame]:
+    """section: None = every student, NO_SECTION = students in no section, else a section id."""
     roster = pd.DataFrame(db.teacher_roster(teacher_id),
                           columns=["student_id", "name", "avatar", "username", "game_id", "title", "joined"])
     attempts = pd.DataFrame(db.teacher_attempts(teacher_id),
@@ -37,6 +41,8 @@ def load(teacher_id: str, game_id: str | None = None) -> dict[str, pd.DataFrame]
                            columns=["run_id", "game_id", "title", "student_id", "name", "kind", "chapter", "attempt",
                                     "correct", "total", "pct", "passed", "created"])
     progress = pd.DataFrame(db.teacher_progress(teacher_id), columns=["student_id", "game_id", "data", "updated"])
+    members = pd.DataFrame(db.teacher_members(teacher_id),
+                           columns=["student_id", "name", "avatar", "username", "section_id", "section"])
     # quizzes taken in games the student has not finished yet (kept in their saved progress)
     extra = []
     for _, pr in progress.iterrows():
@@ -59,12 +65,18 @@ def load(teacher_id: str, game_id: str | None = None) -> dict[str, pd.DataFrame]
     if game_id:
         roster, attempts, answers, progress, quizzes = (d[d.game_id == game_id]
                                                         for d in (roster, attempts, answers, progress, quizzes))
+    if section:
+        keep = (lambda d: ~d.student_id.isin(members.student_id)) if section == NO_SECTION else \
+            (lambda d: d.student_id.isin(members[members.section_id == section].student_id))
+        roster, attempts, answers, progress, quizzes, members = (d[keep(d)] for d in
+                                                                 (roster, attempts, answers, progress, quizzes, members))
     for d in (attempts, answers):
         d["when"] = pd.to_datetime(d["created"], unit="s", utc=True).dt.tz_convert("Asia/Manila")
     answers = answers[(answers.retry == 0) & (answers.quiz_try <= 1)]  # rematches and quiz retakes repeat questions
     answers.loc[answers.boss == 1, "skill"] = answers.loc[answers.boss == 1, "skill"].replace("", "Boss battle")
     answers.loc[answers.skill == "", "skill"] = "Other"
-    return {"roster": roster, "attempts": attempts, "answers": answers, "progress": progress, "quizzes": quizzes}
+    return {"roster": roster, "attempts": attempts, "answers": answers, "progress": progress, "quizzes": quizzes,
+            "members": members}
 
 
 def pct(s: pd.Series) -> float:
@@ -87,6 +99,11 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
     roster, attempts, answers = d["roster"], d["attempts"], d["answers"]
     people = roster.groupby("student_id").agg(name=("name", "first"), avatar=("avatar", "first"),
                                                joined=("game_id", "nunique"))
+    members = d.get("members", pd.DataFrame(columns=["student_id", "name", "avatar", "section"]))
+    # students in a section who have not joined a game yet still show (as Not started)
+    extra = members[~members.student_id.isin(people.index)].set_index("student_id")[["name", "avatar"]].assign(joined=0)
+    people = pd.concat([people, extra])
+    section_of = dict(zip(members.student_id, members.section))
     rows = []
     for sid, p in people.iterrows():
         a = attempts[attempts.student_id == sid].sort_values("created")
@@ -118,6 +135,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
         rows.append({
             "Hero": avatars.uri(avatars.pick({"avatar": p["avatar"], "id": sid})),
             "Student": p["name"],
+            "Section": section_of.get(sid, ""),
             "Status": status_of(mastery, len(a) > 0 or len(ans) > 0),
             "First-try %": mastery,
             "Games joined": int(p["joined"]),
@@ -132,13 +150,36 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Last played": a["when"].iloc[-1].strftime("%b %d, %I:%M %p") if len(a) else "",
             "_id": sid,
         })
-    out = pd.DataFrame(rows, columns=["Hero", "Student", "Status", "First-try %", "Games joined", "Games finished", "Plays",
+    out = pd.DataFrame(rows, columns=["Hero", "Student", "Section", "Status", "First-try %", "Games joined", "Games finished", "Plays",
                                       "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Final quiz %", "Now on", "Last played", "_id"])
     for col in ("First-try %", "Final quiz %"):
         out[col] = pd.to_numeric(out[col], errors="coerce").round().astype("Int64")
     order = {"Needs help": 0, "Not started": 1, "Playing": 2, "On track": 3, "Doing great": 4}
     return out.sort_values(["Status", "First-try %"], key=lambda c: c.map(order) if c.name == "Status" else c,
                            na_position="last").reset_index(drop=True)
+
+
+def sections_table(d: dict[str, pd.DataFrame], students: pd.DataFrame) -> pd.DataFrame:
+    """One row per section: how each class is doing, side by side."""
+    week_ago = pd.Timestamp.now(tz="Asia/Manila") - pd.Timedelta(days=7)
+    rows = []
+    for name, g in students.groupby(students.Section.replace("", "No section yet")):
+        ids = set(g["_id"])
+        ans = d["answers"][d["answers"].student_id.isin(ids)]
+        att = d["attempts"][d["attempts"].student_id.isin(ids)]
+        final = g["Final quiz %"].dropna()
+        rows.append({"Section": name, "Students": len(g), "Have played": int((g.Plays > 0).sum()),
+                     "First-try %": pct(ans.first_try) if len(ans) else None,
+                     "Need help": int((g.Status == "Needs help").sum()),
+                     "Not started": int((g.Status == "Not started").sum()),
+                     "Average final quiz %": round(final.mean()) if len(final) else None,
+                     "Plays this week": int((att["when"] >= week_ago).sum()),
+                     "Weakest skill": (lambda sk: sk.idxmin() if len(sk) else "")(
+                         ans.groupby("skill").first_try.agg(["mean", "count"]).query("count >= 3")["mean"])})
+    out = pd.DataFrame(rows)
+    for col in ("First-try %", "Average final quiz %"):
+        out[col] = pd.to_numeric(out[col], errors="coerce").astype("Int64")
+    return out.sort_values("Section", key=lambda c: c.eq("No section yet")).reset_index(drop=True)
 
 
 def skills_table(answers: pd.DataFrame) -> pd.DataFrame:
@@ -234,12 +275,26 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
         st.info("Make a game and share its code. Your class's progress will show up here.")
         return None
     names = {g["id"]: g["title"] for g in games}
-    choice = st.selectbox("Show", ["all"] + list(names), key="dash_game",
+    sections = db.teacher_sections(teacher_id)
+    sec_names = {s["id"]: s["name"] for s in sections}
+    if st.session_state.get("dash_section", "all") not in ["all", NO_SECTION, *sec_names]:
+        st.session_state.dash_section = "all"
+    c1, c2 = st.columns(2) if sections else (st.container(), None)
+    choice = c1.selectbox("Show", ["all"] + list(names), key="dash_game",
                           format_func=lambda i: "All my games" if i == "all" else names[i])
-    d = load(teacher_id, None if choice == "all" else choice)
+    sec = "all"
+    if sections:
+        sec = c2.selectbox("Section", ["all", *sec_names, NO_SECTION], key="dash_section",
+                           format_func=lambda i: {"all": "All sections", NO_SECTION: "No section yet"}.get(i) or
+                           f"{sec_names[i]}")
+    d = load(teacher_id, None if choice == "all" else choice, None if sec == "all" else sec)
     students = students_table(d)
+    if not sections:
+        students = students.drop(columns="Section")
     if students.empty:
-        st.info("No students have joined yet. Give them the game code from **My games**.")
+        st.info("No students in this section yet. Give them the section code from **My sections**."
+                if sec not in ("all", NO_SECTION) else
+                "No students have joined yet. Give them the game code from **My games**.")
         return d
 
     ans = d["answers"]
@@ -259,14 +314,24 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
     if len(need):
         notes.append(f"**Need help:** {', '.join(need.Student)}")
     if len(idle):
-        notes.append(f"**Joined but not played yet:** {', '.join(idle.Student)}")
+        notes.append(f"**Not played yet:** {', '.join(idle.Student)}")
     if len(weak_skills):
         notes.append("**Class-wide weak spots:** " + ", ".join(f"{r.Skill} ({r['First-try %']}%)" for _, r in weak_skills.iterrows()))
     if notes:
         st.warning("  \n".join(notes))
 
-    tabs = st.tabs(["Students", "Quizzes", "Skills", "Hardest questions", "Progress over time", "One student",
-                    "Download data"])
+    by_section = bool(sections) and sec == "all"
+    names_of_tabs = ["Students", "Quizzes", "Skills", "Hardest questions", "Progress over time", "One student",
+                     "Download data"]
+    if by_section:
+        names_of_tabs.insert(1, "Compare sections")
+    tabs = list(st.tabs(names_of_tabs))
+    if by_section:
+        with tabs.pop(1):
+            st.caption("Each section side by side. Pick a section above to see only its students and data.")
+            st.dataframe(sections_table(d, students), hide_index=True, width="stretch",
+                         column_config={"First-try %": st.column_config.ProgressColumn(format="%d%%", min_value=0, max_value=100),
+                                        "Average final quiz %": st.column_config.NumberColumn(format="%d%%")})
     with tabs[0]:
         st.caption(f"First-try % = questions answered right on the first try. Under {HELP_BELOW}% = needs help, "
                    f"{GREAT_FROM}% or more = doing great. Change = first play vs latest play.")

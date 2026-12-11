@@ -33,6 +33,10 @@ Philippines where the student is the hero and a guide character teaches them one
   on track, doing great, not started), first-try accuracy, plays, hints, where they stopped and progress over time; chapter and final quiz results (pass rates, tries, who has not passed); which skills
   the class finds hardest; the hardest questions with the most common wrong answers; a page for each student;
   and CSV downloads for Excel or Google Sheets.
+- **Sections**: teachers who handle more than one class make a section for each (e.g. Grade 5 - Sampaguita)
+  in **My sections**. Each section has a code: students type it in **Join a game** to put themselves in it,
+  or the teacher picks each student's section. The dashboard then shows one section at a time (all its
+  numbers, quizzes, skills and downloads) or compares the sections side by side.
 - **Ask MathLaro AI**: teachers ask questions about their class in English or Filipino ("Who needs help
   with fractions?", "Make a re-teaching plan") and Claude answers from the dashboard data. Student names,
   scores and answers are sent to Claude to answer.

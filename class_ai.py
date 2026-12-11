@@ -50,13 +50,13 @@ def class_context(d: dict[str, pd.DataFrame], students: pd.DataFrame, max_studen
     out.append(f"Students: {len(students)}. Played: {int((students.Plays > 0).sum())}. "
                f"Class first-try %: {dashboard.pct(ans.first_try) if len(ans) else '-'} over {len(ans)} answers.")
 
-    out.append("\nSTUDENTS (name | status | first-try % | plays | games finished/joined | hints | change first->latest "
+    out.append("\nSTUDENTS (name | section | status | first-try % | plays | games finished/joined | hints | change first->latest "
                "play | last played | now on (unfinished game) | first-try % per skill (answers))")
     for _, s in students.head(max_students).iterrows():
         a = ans[ans.student_id == s["_id"]]
         per = a.groupby("skill").first_try.agg(["mean", "count"])
         skills = "; ".join(f"{k} {round(100 * r['mean'])}% ({int(r['count'])})" for k, r in per.iterrows())
-        out.append(f"- {s.Student} | {s.Status} | {_pct(s['First-try %'])} | {s.Plays} | "
+        out.append(f"- {s.Student} | {s.get('Section') or '-'} | {s.Status} | {_pct(s['First-try %'])} | {s.Plays} | "
                    f"{s['Games finished']}/{s['Games joined']} | {s['Hints used']} | {s.Change or '-'} | "
                    f"{s['Last played'] or 'never'} | {s['Now on'] or '-'} | {skills or 'no answers'}")
     if len(students) > max_students:

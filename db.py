@@ -88,6 +88,12 @@ def _create_tables() -> None:
             id TEXT PRIMARY KEY, run_id TEXT NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
             kind TEXT NOT NULL, chapter INTEGER, attempt INTEGER NOT NULL, correct INTEGER NOT NULL,
             total INTEGER NOT NULL, pct INTEGER NOT NULL, passed INTEGER NOT NULL, created BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS sections (
+            id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL, name TEXT NOT NULL, code TEXT UNIQUE NOT NULL,
+            created BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS section_members (
+            teacher_id TEXT NOT NULL, student_id TEXT NOT NULL, section_id TEXT NOT NULL, added BIGINT NOT NULL,
+            PRIMARY KEY (teacher_id, student_id))"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
             student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
             PRIMARY KEY (student_id, game_id))"""))
@@ -146,7 +152,8 @@ def update_profile(user_id: str, name: str, avatar: str) -> None:
 def _new_code() -> str:
     while True:
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
-        if not _rows("SELECT id FROM games WHERE code = :c", c=code):
+        if not _rows("SELECT id FROM games WHERE code = :c", c=code) and \
+                not _rows("SELECT id FROM sections WHERE code = :c", c=code):
             return code
 
 
@@ -195,9 +202,14 @@ def delete_game(game_id: str) -> None:
 
 # ------------------------------------------------------------------ students
 def join_by_code(student_id: str, code: str) -> dict:
+    """Joins a game, or a section when the code is a section code (then returns {"section": name})."""
     code = code.strip().upper().replace(" ", "")
     rows = _rows("SELECT * FROM games WHERE code = :c", c=code)
     if not rows:
+        sec = _rows("SELECT * FROM sections WHERE code = :c", c=code)
+        if sec:
+            set_section(sec[0]["teacher_id"], student_id, sec[0]["id"])
+            return {"section": sec[0]["name"]}
         raise ValueError("No game has that code. Check the code with your teacher.")
     game = _game_row(rows[0])
     if not game["is_open"]:
@@ -284,6 +296,75 @@ def teacher_quizzes(teacher_id: str) -> list[dict]:
                 q.correct, q.total, q.pct, q.passed, q.created
             FROM quiz_results q JOIN users u ON u.id = q.student_id JOIN games g ON g.id = q.game_id
             WHERE g.teacher_id = :t ORDER BY q.created""", t=teacher_id)
+
+
+# ------------------------------------------------------------------ sections (class groups)
+def create_section(teacher_id: str, name: str) -> dict:
+    name = " ".join(name.split())[:40]
+    if not name:
+        raise ValueError("Please type a name for the section.")
+    if any(s["name"].lower() == name.lower() for s in teacher_sections(teacher_id)):
+        raise ValueError("You already have a section with that name.")
+    sec = {"id": uuid.uuid4().hex, "name": name, "code": _new_code()}
+    _run("INSERT INTO sections (id, teacher_id, name, code, created) VALUES (:id, :t, :n, :c, :now)",
+         id=sec["id"], t=teacher_id, n=name, c=sec["code"], now=int(time.time()))
+    return sec
+
+
+def teacher_sections(teacher_id: str) -> list[dict]:
+    """This teacher's sections, with how many students are in each."""
+    return _rows("""SELECT s.id, s.name, s.code, s.created,
+                (SELECT COUNT(*) FROM section_members m WHERE m.section_id = s.id) AS students
+            FROM sections s WHERE s.teacher_id = :t ORDER BY s.name""", t=teacher_id)
+
+
+def rename_section(teacher_id: str, section_id: str, name: str) -> None:
+    name = " ".join(name.split())[:40]
+    if not name:
+        raise ValueError("Please type a name for the section.")
+    if any(s["name"].lower() == name.lower() and s["id"] != section_id for s in teacher_sections(teacher_id)):
+        raise ValueError("You already have a section with that name.")
+    _run("UPDATE sections SET name = :n WHERE id = :id AND teacher_id = :t", n=name, id=section_id, t=teacher_id)
+
+
+def delete_section(teacher_id: str, section_id: str) -> None:
+    """Removes the section. Its students stay (with no section); no scores are deleted."""
+    _run("DELETE FROM section_members WHERE section_id = :id AND teacher_id = :t", id=section_id, t=teacher_id)
+    _run("DELETE FROM sections WHERE id = :id AND teacher_id = :t", id=section_id, t=teacher_id)
+
+
+def set_section(teacher_id: str, student_id: str, section_id: str | None) -> None:
+    """Puts a student in one of this teacher's sections (None = no section). One section per teacher."""
+    _run("DELETE FROM section_members WHERE teacher_id = :t AND student_id = :s", t=teacher_id, s=student_id)
+    if section_id:
+        _run("INSERT INTO section_members (teacher_id, student_id, section_id, added) VALUES (:t, :s, :sec, :now)",
+             t=teacher_id, s=student_id, sec=section_id, now=int(time.time()))
+
+
+def teacher_members(teacher_id: str) -> list[dict]:
+    """Every student in one of this teacher's sections."""
+    return _rows("""SELECT m.student_id, u.name, u.avatar, u.username, m.section_id, s.name AS section
+            FROM section_members m JOIN users u ON u.id = m.student_id JOIN sections s ON s.id = m.section_id
+            WHERE m.teacher_id = :t ORDER BY s.name, u.name""", t=teacher_id)
+
+
+def teacher_students(teacher_id: str) -> list[dict]:
+    """Every student of this teacher (joined a game or is in a section), with their section."""
+    rows = _rows("""SELECT DISTINCT u.id AS student_id, u.name, u.username FROM users u
+            WHERE u.id IN (SELECT j.student_id FROM joins j JOIN games g ON g.id = j.game_id WHERE g.teacher_id = :t)
+               OR u.id IN (SELECT student_id FROM section_members WHERE teacher_id = :t)
+            ORDER BY u.name""", t=teacher_id)
+    sec = {m["student_id"]: m for m in teacher_members(teacher_id)}
+    for r in rows:
+        r["section_id"] = sec.get(r["student_id"], {}).get("section_id")
+        r["section"] = sec.get(r["student_id"], {}).get("section", "")
+    return rows
+
+
+def student_sections(student_id: str) -> list[dict]:
+    """The sections a student is in (one per teacher)."""
+    return _rows("""SELECT s.name, u.name AS teacher FROM section_members m JOIN sections s ON s.id = m.section_id
+            JOIN users u ON u.id = m.teacher_id WHERE m.student_id = :s ORDER BY s.name""", s=student_id)
 
 
 # ------------------------------------------------------------------ save and continue
