@@ -88,9 +88,27 @@ def _from_commons(query: str) -> list[dict]:
     return found
 
 
+def _from_file(file_name: str, alt: str) -> list[dict]:
+    """One exact Commons file."""
+    data = _get(COMMONS_API, {"action": "query", "titles": f"File:{file_name}", "prop": "imageinfo",
+                              "iiprop": "url|mime", "iiurlwidth": 1000})
+    page = next(iter(data.get("query", {}).get("pages", {}).values()), {})
+    info = (page.get("imageinfo") or [{}])[0]
+    return [{"url": info["thumburl"], "alt": alt, "file": file_name}] if info.get("thumburl") else []
+
+
 def _candidates(query: str) -> list[dict]:
     if not query or not query.strip():
         return []
+    from places import PHOTOS  # researched photos of real local places
+    exact = PHOTOS.get(" ".join(query.lower().split()))
+    if exact:
+        try:
+            found = _from_file(exact, query.strip().title())
+            if found:
+                return found + _from_wikipedia(query)
+        except Exception:
+            pass
     try:
         return _from_wikipedia(query) + _from_commons(query)
     except Exception:

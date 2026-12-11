@@ -34,6 +34,7 @@ for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
 
 import db  # noqa: E402  (after DATABASE_URL is set)
 import avatars  # noqa: E402
+import places  # noqa: E402
 import class_ai  # noqa: E402
 import dashboard  # noqa: E402
 from game_builder import build_game  # noqa: E402  (after the key is set)
@@ -41,7 +42,7 @@ from offline import game_page, offline_file_name  # noqa: E402
 
 game_component = components.declare_component("lgm_game", path=str(BASE / "component"))
 SAMPLE_ID = "sample-fractions"
-THEMES = ["Let the AI choose (Philippine setting)", "Island-hopping adventure in Palawan", "Barangay fiesta preparations",
+THEMES = [*places.SETTINGS, "Anywhere in the Philippines (let the AI choose)", "Island-hopping adventure in Palawan", "Barangay fiesta preparations",
           "Sari-sari store business", "Rice terraces of Banaue", "Mayon Volcano expedition",
           "Jeepney ride across the city", "Fishing village by the sea", "Mango and coconut farm",
           "Saving the coral reef in Tubbataha", "Mystery in old Intramuros"]
@@ -440,7 +441,7 @@ if user["role"] == "teacher":
                 default=["Story quest", "Platform run", "Meteor blaster"],
                 help="Story quest: story questions, typed answers and number lines. Platform run: run and jump "
                      "into the block with the right answer. Meteor blaster: zap the meteor with the right answer.")
-            theme = st.selectbox("Story setting (all stories happen in the Philippines)", THEMES)
+            theme = st.selectbox("Story setting", THEMES, help="Moncada settings use researched facts about the town: its barangays, Luis Morales Park, the public market, the Kamote Festival and more.")
             c1, c2 = st.columns(2)
             num_levels = c1.number_input("Number of chapters", 2, 6, 3)
             questions_per_level = c2.number_input("Questions per chapter", 2, 6, 3)
@@ -475,7 +476,8 @@ if user["role"] == "teacher":
                             student_level=student_level, difficulty=difficulty, prior_knowledge=prior_knowledge,
                             language="English with Filipino support" if language.startswith("English with") else language,
                             play_mode=play_mode, num_teams=int(num_teams),
-                            theme="A place in the Philippines that fits the lesson" if theme.startswith("Let the AI") else theme,
+                            theme="A place in the Philippines that fits the lesson" if theme.startswith("Anywhere") else theme,
+                            place_notes=places.notes_for(theme),
                             num_levels=int(num_levels), questions_per_level=int(questions_per_level),
                             chapter_quiz=int(chapter_quiz), final_quiz=int(final_quiz),
                             pass_mark=int(pass_mark), must_pass=bool(must_pass), do_research=do_research)

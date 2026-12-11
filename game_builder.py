@@ -155,6 +155,7 @@ def describe_request(info: dict) -> str:
         ("prior_knowledge", "What students already know / common difficulties"),
         ("curriculum", "Curriculum or standard"),
         ("theme", "Game theme / setting"),
+        ("place_notes", "Facts about the setting (set the whole story there and use these real places, names and customs)"),
         ("difficulty", "Difficulty"),
         ("student_level", "Students' current level"),
         ("num_levels", "Number of chapters"),
@@ -246,6 +247,9 @@ Philippine setting (always):
   owner, Kuya Migs the jeepney driver, Ate Joy the barangay health worker, Mang Ramon the fisherman).
 - Problems use Filipino life: pesos, jeepney and tricycle fares, kilos of rice, mangoes, bibingka,
   fiesta, basketball in the barangay court, typhoon preparations, planting palay, school supplies.
+- If the brief gives facts about the setting (for example Moncada, Tarlac), the whole story happens
+  there: use its real barangays, landmarks, foods, crops and festivals so students recognise their own
+  town, and do not invent facts about the town beyond those given.
 - Respectful and positive, never stereotypes. The villain is a problem or a made-up trickster
   (e.g. a typhoon, a trickster who mixes up prices), never a real group of people.
 

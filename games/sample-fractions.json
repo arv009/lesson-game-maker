@@ -1,12 +1,12 @@
 {
-  "title": "Fraction Fiesta in Bohol",
-  "tagline": "Fix the bridge, race the rice paddies, and save the fiesta with fractions!",
-  "image_query": "Chocolate Hills Bohol",
-  "story_intro": "Barangay San Isidro in Bohol is getting ready for its yearly fiesta. But the Tikbalang of the Chocolate Hills, a tricky creature that is half horse and half man, wants to ruin it. It broke the bamboo bridge and stirred up a hailstorm. Only someone who knows fractions can save the fiesta. That someone is you!",
+  "title": "Fraction Fiesta in Moncada",
+  "tagline": "Fix the bridge, race across the kamote fields, and save the town fiesta with fractions!",
+  "image_query": "moncada town hall",
+  "story_intro": "Moncada, Tarlac is getting ready for its town fiesta and Kamote Festival. But the Tikbalang of the Palayan, a tricky creature that is half horse and half man, wants to ruin it. It broke the bamboo bridge and stirred up a hailstorm. Only someone who knows fractions can save the fiesta. That someone is you!",
   "guide": {
     "name": "Lola Nena",
-    "role": "owner of the sari-sari store by the plaza",
-    "greeting": "Magandang araw, iho and iha! I am Lola Nena. I count change and share kakanin every day, so fractions are my best friends. Come with me and I will teach you."
+    "role": "owner of the sari-sari store near Luis Morales Park",
+    "greeting": "Naimbag nga aldaw! Magandang araw, iho and iha! I am Lola Nena. I count change and share kakanin every day, so fractions are my best friends. Come with me and I will teach you."
   },
   "subject": "Mathematics",
   "grade_level": "Grade 5",
@@ -20,7 +20,7 @@
     {
       "title": "The Broken Bamboo Bridge",
       "objective": "Understand fractions and find equivalent fractions",
-      "image_query": "Loboc River Bohol",
+      "image_query": "moncada barangay road",
       "game_type": "story_quest",
       "beats": [
         {
@@ -41,7 +41,7 @@
           "line_step": 0,
           "kind": "story",
           "speaker": "Narrator",
-          "text": "It is the week of the fiesta in Barangay San Isidro, Bohol. But last night's strong rain broke the bamboo bridge to the plaza. Without it, no one can bring food to the fiesta!"
+          "text": "It is the week of the town fiesta in Moncada, Tarlac. But last night's strong rain broke the bamboo bridge over the irrigation canal in Barangay Calapan. Without it, the farmers cannot bring their kamote and Puto Moncada to Luis Morales Park for the fiesta!"
         },
         {
           "key_term": "Fraction",
@@ -165,7 +165,7 @@
       "quiz": [
         {
           "type": "multiple_choice",
-          "question": "Lola Nena cuts a cassava cake into 6 equal pieces. Ana eats 1 piece. What fraction of the cake did Ana eat?",
+          "question": "Lola Nena cuts a big Puto Moncada into 6 equal pieces. Ana eats 1 piece. What fraction of the puto did Ana eat?",
           "choices": [
             "\\( \\frac{1}{6} \\)",
             "\\( \\frac{6}{1} \\)",
@@ -218,7 +218,7 @@
         },
         {
           "type": "number",
-          "question": "A bilao of pancit is shared equally by 8 people. 3 people have eaten their share. What fraction of the pancit is eaten? Type it like 3/8.",
+          "question": "At the Kamote Festival, a bilao of kamote cue is shared equally by 8 people. 3 people have eaten their share. What fraction of the kamote cue is eaten? Type it like 3/8.",
           "choices": [],
           "answer": "3/8",
           "hint": "How many equal shares in all? How many are eaten?",
@@ -228,16 +228,16 @@
         }
       ],
       "image": {
-        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Loboc_Bohol_2.jpg/1280px-Loboc_Bohol_2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-        "alt": "Loboc",
-        "credit": "P199 / CC BY-SA 3.0",
-        "page": "https://commons.wikimedia.org/wiki/File:Loboc_Bohol_2.jpg"
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/34Atencio_Aringin_Mabini%2C_Moncada%2C_Tarlac_01.jpg/1280px-34Atencio_Aringin_Mabini%2C_Moncada%2C_Tarlac_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+        "alt": "Moncada Barangay Road",
+        "credit": "Judgefloro / CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:34Atencio_Aringin_Mabini,_Moncada,_Tarlac_01.jpg"
       }
     },
     {
-      "title": "Race Across the Rice Paddies",
+      "title": "Race Across the Kamote Fields",
       "objective": "Add fractions with the same denominator and simplify",
-      "image_query": "Banaue Rice Terraces",
+      "image_query": "rice paddy Philippines",
       "game_type": "platform_run",
       "beats": [
         {
@@ -258,7 +258,7 @@
           "line_step": 0,
           "kind": "story",
           "speaker": "Narrator",
-          "text": "The fastest way to the plaza is across the rice paddies. Kids from the next barangay painted fraction puzzles on boxes along the path. Only the right answers open the way!"
+          "text": "The fastest way to the plaza is across the palayan and kamote fields along the barangay road. Kids from Barangay Aringin painted fraction puzzles on boxes along the path. Only the right answers open the way!"
         },
         {
           "key_term": "Adding like fractions",
@@ -443,7 +443,7 @@
         },
         {
           "type": "number",
-          "question": "Mang Ramon paints \\( \\frac{3}{10} \\) of a fence in the morning and \\( \\frac{5}{10} \\) in the afternoon. What fraction did he paint in all? Write it in simplest form.",
+          "question": "Mang Ramon of Barangay Villa paints \\( \\frac{3}{10} \\) of a fence in the morning and \\( \\frac{5}{10} \\) in the afternoon. What fraction did he paint in all? Write it in simplest form.",
           "choices": [],
           "answer": "4/5",
           "hint": "Add the tops, then divide the top and bottom by 2.",
@@ -453,16 +453,16 @@
         }
       ],
       "image": {
-        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Banaue-terrace.JPG/1280px-Banaue-terrace.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-        "alt": "Banaue Rice Terraces",
-        "credit": "User: (WT-shared) Roundtheworld at wts wikivoyage / Public domain",
-        "page": "https://commons.wikimedia.org/wiki/File:Banaue-terrace.JPG"
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Pana_Banaue_Rice_Terraces_%28Cropped%29.jpg/1280px-Pana_Banaue_Rice_Terraces_%28Cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+        "alt": "Paddy field",
+        "credit": "User:Ori~ / CC BY-SA 3.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Pana_Banaue_Rice_Terraces_(Cropped).jpg"
       }
     },
     {
       "title": "Hailstorm Over the Plaza",
       "objective": "Add fractions with different denominators",
-      "image_query": "Tagbilaran City",
+      "image_query": "moncada plaza",
       "game_type": "meteor_blaster",
       "beats": [
         {
@@ -483,7 +483,7 @@
           "line_step": 0,
           "kind": "story",
           "speaker": "Narrator",
-          "text": "Oh no! The Tikbalang is stirring up giant hailstones over the fiesta. The barangay's old water cannon can break them, but only if you aim with the right answers."
+          "text": "Oh no! The Tikbalang is stirring up giant hailstones over the fiesta booths at Luis Morales Park. The town's old water cannon by the fountain can break them, but only if you aim with the right answers."
         },
         {
           "key_term": "Least common denominator",
@@ -670,7 +670,7 @@
         },
         {
           "type": "number",
-          "question": "Juan walks \\( \\frac{1}{2} \\) km to the palengke and then \\( \\frac{1}{3} \\) km to school. How many km did he walk in all? Type a fraction.",
+          "question": "Juan walks \\( \\frac{1}{2} \\) km to the Moncada Public Market and then \\( \\frac{1}{3} \\) km to Moncada South Central School. How many km did he walk in all? Type a fraction.",
           "choices": [],
           "answer": "5/6",
           "hint": "Use sixths: the LCD of 2 and 3 is 6.",
@@ -680,10 +680,10 @@
         }
       ],
       "image": {
-        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Tagbilaran_skyline.JPG/1280px-Tagbilaran_skyline.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-        "alt": "Tagbilaran",
-        "credit": "P199 / CC BY-SA 3.0",
-        "page": "https://commons.wikimedia.org/wiki/File:Tagbilaran_skyline.JPG"
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/FvfTarlac0164_01.JPG/1280px-FvfTarlac0164_01.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+        "alt": "Moncada Plaza",
+        "credit": "Judgefloro / CC BY-SA 3.0",
+        "page": "https://commons.wikimedia.org/wiki/File:FvfTarlac0164_01.JPG"
       }
     }
   ],
@@ -715,9 +715,9 @@
   ],
   "boss": {
     "creature": "tikbalang",
-    "name": "Ang Tikbalang ng Chocolate Hills",
-    "taunt": "Heee-hee-hee! I twist every path and mix up every fraction in Bohol. Answer my riddles, or you will walk in circles forever!",
-    "image_query": "Chocolate Hills Bohol",
+    "name": "Ang Tikbalang ng Palayan",
+    "taunt": "Heee-hee-hee! I twist every path and mix up every fraction in Moncada. Answer my riddles, or you will walk in circles forever!",
+    "image_query": "rice paddy Philippines",
     "challenges": [
       {
         "type": "number",
@@ -768,15 +768,15 @@
         "explanation": "The denominator is the bottom number. It tells how many equal parts the whole is split into."
       }
     ],
-    "defeat_text": "With your last answer, the Tikbalang stops laughing. \"You cannot be tricked!\" it neighs. It bows, makes the paths straight again and gallops back into the hills. It promises to visit the fiesta, as a friend this time.",
+    "defeat_text": "With your last answer, the Tikbalang stops laughing. \"You cannot be tricked!\" it neighs. It bows, makes the paths straight again and gallops back into the rice fields. It promises to visit the fiesta, as a friend this time.",
     "image": {
-      "url": "https://upload.wikimedia.org/wikipedia/commons/9/98/Vinalesvalley1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
-      "alt": "Mogote",
-      "credit": "Own work (but not mine) / Public domain",
-      "page": "https://commons.wikimedia.org/wiki/File:Vinalesvalley1.jpg"
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Pisodonophisboro.jpg/1280px-Pisodonophisboro.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+      "alt": "Rice-paddy eel",
+      "credit": "Bleeker / Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Pisodonophisboro.jpg"
     }
   },
-  "story_ending": "The bridge is fixed, the hail is gone, the paths are straight again, and the fiesta begins with music and food. Lola Nena hands you a warm bibingka. You saved San Isidro with fractions, she smiles. Salamat, hero!",
+  "story_ending": "The bridge is fixed, the hail is gone, the paths are straight again, and the fiesta begins with music and food. Lola Nena hands you a warm Puto Moncada and a cup of Ice Kreamote. You saved Moncada with fractions, she smiles. Salamat, hero!",
   "key_takeaways": [
     "A fraction \\( \\frac{a}{b} \\) means \\( a \\) parts out of \\( b \\) equal parts.",
     "Equivalent fractions name the same amount: \\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{4}{8} \\).",
@@ -906,7 +906,7 @@
     },
     {
       "type": "number",
-      "question": "Ate Joy buys \\( \\frac{1}{4} \\) kilo of sugar and \\( \\frac{1}{2} \\) kilo of flour at the sari-sari store. How many kilos is that in all?",
+      "question": "Ate Joy buys \\( \\frac{1}{4} \\) kilo of kamote and \\( \\frac{1}{2} \\) kilo of tomatoes at the Moncada Public Market. How many kilos is that in all?",
       "choices": [],
       "answer": "3/4",
       "hint": "Change \\( \\frac{1}{2} \\) into fourths.",
@@ -929,10 +929,10 @@
     }
   ],
   "image": {
-    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Chocolate_Hills_Bohol.JPG/1280px-Chocolate_Hills_Bohol.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-    "alt": "Chocolate Hills",
-    "credit": "P199 / CC BY-SA 3.0",
-    "page": "https://commons.wikimedia.org/wiki/File:Chocolate_Hills_Bohol.JPG"
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Moncada_Town_Hall%2C_Tarlac%2C_Aug_2026_%281%29.jpg/1280px-Moncada_Town_Hall%2C_Tarlac%2C_Aug_2026_%281%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "alt": "Moncada Town Hall",
+    "credit": "Ralff Nestor Nacor / CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Moncada_Town_Hall,_Tarlac,_Aug_2026_(1).jpg"
   },
   "play_mode": "Individual",
   "num_teams": 2,

@@ -17,6 +17,10 @@ Philippines where the student is the hero and a guide character teaches them one
   chapter's lessons and retakes the quiz; the teacher decides whether passing is needed to unlock the next
   chapter. A **final quiz** (10, 15 or 20 questions) covers the whole lesson before the boss battle.
   Only questions are timed: 30 seconds to 6 minutes each, by difficulty.
+- **Set in Moncada, Tarlac**: the default story settings use researched facts about the town (its 37
+  barangays, Luis Morales Park, the public market, the Kamote Festival, Puto Moncada, palay and kamote
+  farming) and real Wikimedia photos of the church, town hall, plaza and market, so students see their
+  own town. The facts and their sources are in `places.py`. Other Philippine settings are still available.
 - **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,
   Tikbalang, Kapre, Bakunawa, Sigbin, Nuno sa Punso), drawn in the game and written to be spooky but kid-friendly.
 - **Hero profiles**: students and teachers pick a game character (Arnis Warrior, Fisher Hero, Datu Chief and
@@ -76,7 +80,7 @@ pip install -r requirements.txt
 export ANTHROPIC_API_KEY=sk-ant-...      # from console.anthropic.com
 streamlit run streamlit_app.py
 ```
-A sample game (Fraction Fiesta in Bohol) is included; students can join it with the code `SAMPLE`.
+A sample game (Fraction Fiesta in Moncada) is included; students can join it with the code `SAMPLE`.
 
 ## Deploy on Streamlit Community Cloud
 1. Go to https://share.streamlit.io and sign in with GitHub.
