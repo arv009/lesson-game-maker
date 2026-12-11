@@ -11,9 +11,10 @@ import uuid
 from pathlib import Path
 
 import anthropic
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, Response, abort, jsonify, render_template, request
 
 from game_builder import build_game
+from offline import game_page, offline_file_name
 
 BASE = Path(__file__).parent
 GAMES_DIR = BASE / "games"
@@ -103,6 +104,14 @@ def _load(game_id: str) -> dict:
     if not path.exists():
         abort(404)
     return json.loads(path.read_text())
+
+
+@app.route("/download/<game_id>")
+def download(game_id: str):
+    """One self-contained file for playing without internet."""
+    game = _load(game_id)
+    return Response(game_page(game_id, game, offline=True), mimetype="text/html",
+                    headers={"Content-Disposition": f'attachment; filename="{offline_file_name(game)}"'})
 
 
 @app.route("/play/<game_id>")

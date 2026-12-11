@@ -5,3 +5,4 @@ __pycache__/
 games/*.scores.json
 .DS_Store
 .claude/
+.cache/

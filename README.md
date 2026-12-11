@@ -17,6 +17,9 @@ student is the hero and a guide character teaches them one idea at a time.
   - *Meteor blaster*: answers fall as meteors; zap the right one before it hits the city.
 - **Progress percentage** while the game is being made, so nobody is left staring at a spinner.
 - A field journal review, a boss battle, the story's ending and the big ideas with formulas.
+- **Offline play**: "Download for offline play" saves the whole game as one HTML file (story,
+  arcade games, formulas and photos included). Share it by USB, Bluetooth, Messenger or SHAREit;
+  students open it in a browser and play with no internet. Scores are kept on each device.
 
 - **Real photos** from Wikipedia / Wikimedia Commons (free licenses, credited on screen)
 - **Narrator voice** that reads the story, lessons, questions and feedback using the most

@@ -30,6 +30,7 @@ except Exception:
     pass  # no secrets file locally
 
 from game_builder import build_game  # noqa: E402  (after the key is set)
+from offline import game_page, offline_file_name  # noqa: E402
 
 
 # ---------------------------------------------------------------- helpers
@@ -48,29 +49,9 @@ def list_games() -> list[tuple[str, dict]]:
     return games
 
 
-def game_page(game_id: str, game: dict) -> str:
-    """Self-contained HTML page for the game, for embedding in Streamlit."""
-    css = (BASE / "static" / "style.css").read_text()
-    js = (BASE / "static" / "game.js").read_text()
-    data = json.dumps(game, ensure_ascii=False).replace("</", "<\\/")
-    title = html.escape(game.get("title", "Lesson game"))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<style>{css} body.game {{ min-height: 100%; }}</style></head>
-<body class="game">
-<header class="hud">
-  <div class="hud-title">{title}</div>
-  <div class="progress"><div class="bar" id="progress"></div></div>
-  <div id="scores" class="scores"></div>
-  <button id="mute" class="toggle on">Sound: On</button>
-</header>
-<main id="stage" class="stage"></main>
-<canvas id="confetti"></canvas>
-<script id="game-data" type="application/json">{data}</script>
-<script>window.GAME_ID = {json.dumps(game_id)}; window.LOCAL_SCORES = true;</script>
-<script>{js}</script>
-</body></html>"""
+@st.cache_data(show_spinner="Preparing the offline file (photos and formulas included)...", max_entries=20)
+def offline_file(game_id: str, game_json: str) -> bytes:
+    return game_page(game_id, json.loads(game_json), offline=True).encode("utf-8")
 
 
 def tex(text) -> str:
@@ -265,6 +246,13 @@ else:
         chosen = st.selectbox("Choose a game", ids, key="chosen", format_func=titles.get)
         game = dict(games)[chosen]
         components.html(game_page(chosen, game), height=1050, scrolling=True)
+        with st.container(border=True):
+            info, btn = st.columns([3, 1], vertical_alignment="center")
+            info.markdown("**Play without internet.** Download this game as one file, then share it by USB, "
+                          "Bluetooth, Messenger or SHAREit. Students open it in a browser (Chrome works best) and play offline.")
+            btn.download_button("Download for offline play", data=offline_file(chosen, json.dumps(game, sort_keys=True)),
+                                file_name=offline_file_name(game), mime="text/html", type="primary",
+                                use_container_width=True)
         with st.expander("Teacher's answer key"):
             st.markdown(answer_key_md(game))
         st.caption("Games made on the hosted app are kept only until the app restarts. "

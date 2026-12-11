@@ -121,6 +121,7 @@
         {% if g.thumb %}<img class="thumb" src="{{ g.thumb }}" alt="">{% else %}<span class="thumb blank"></span>{% endif %}
         <a href="/play/{{ g.id }}" class="title">{{ g.title }}</a>
         <span class="muted">{{ g.grade }}</span>
+        <a href="/download/{{ g.id }}" class="btn small" title="One file that plays without internet">Download offline</a>
         <a href="/answer-key/{{ g.id }}" class="btn small ghost">Answer key</a>
         <button class="btn small ghost danger" onclick="delGame('{{ g.id }}', this)">Delete</button>
       </li>
