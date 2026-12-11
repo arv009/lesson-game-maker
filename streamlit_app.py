@@ -230,6 +230,20 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 </style>""", unsafe_allow_html=True)
 
 
+GAME_STYLES = {  # shown name: (game_type, what it is and which lessons it fits)
+    "Story quest": ("story_quest", "story questions with typed answers and number lines. Any lesson."),
+    "Platform run": ("platform_run", "run and jump into the block with the right answer. Any lesson."),
+    "Meteor blaster": ("meteor_blaster", "zap the falling meteor with the right answer. Any lesson."),
+    "Habulan sa Barangay (maze)": ("maze_chase", "move a carabao through a maze, dodge the chickens and eat the right answer. Any lesson."),
+    "Jeepney Rush": ("jeepney_rush", "steer the jeepney into the lane with the right answer. Any lesson."),
+    "Tindahan (sari-sari store)": ("tindahan", "pay and give change with peso coins and bills. Grades 1 to 4: money, adding and subtracting."),
+    "Manipulatives": ("manipulatives", "build answers with walis tingting bundles or cut a bibingka. Place value, regrouping, fractions."),
+    "Anggulo (angles)": ("anggulo", "turn a ray on a protractor to make the angle. Angles, triangles, circles and arcs."),
+    "Lukso sa Number Line": ("number_jump", "tap where the frog should jump on the number line. Fractions, decimals, integers."),
+    "Geoboard / Bakod": ("geoboard", "stretch a band around pegs to build a shape. Area and perimeter."),
+}
+
+
 def hero(subtitle: str) -> None:
     st.markdown(f'<div class="lgm-hero"><h1>MathLaro</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
 
@@ -628,10 +642,12 @@ if user["role"] == "teacher":
                                                                   "Teams (projected on the board)", "Whole class together (projected)"])
             num_teams = c2.number_input("How many teams? (Teams mode only)", 2, 6, 2)
             game_styles = st.multiselect(
-                "Game types to use (one per chapter, mixed)", ["Story quest", "Platform run", "Meteor blaster"],
+                "Game types to use (one per chapter, mixed)", list(GAME_STYLES),
                 default=["Story quest", "Platform run", "Meteor blaster"],
-                help="Story quest: story questions, typed answers and number lines. Platform run: run and jump "
-                     "into the block with the right answer. Meteor blaster: zap the meteor with the right answer.")
+                help="The AI uses a game type only when it fits the lesson.  \n" +
+                     "  \n".join(f"**{k}**: {v[1]}" for k, v in GAME_STYLES.items()))
+            with st.expander("Which lessons and grades each game type fits"):
+                st.markdown("\n".join(f"- **{k}**: {v[1]}" for k, v in GAME_STYLES.items()))
             theme = st.selectbox("Story setting", THEMES, help="Moncada settings use researched facts about the town: its barangays, Luis Morales Park, the public market, the Kamote Festival and more.")
             c1, c2 = st.columns(2)
             num_levels = c1.number_input("Number of chapters", 2, 6, 3)
@@ -680,7 +696,7 @@ if user["role"] == "teacher":
             if not topic.strip() or not grade_level.strip():
                 st.error("Please give the lesson topic and grade level.")
             else:
-                styles = {"Story quest": "story_quest", "Platform run": "platform_run", "Meteor blaster": "meteor_blaster"}
+                styles = {k: v[0] for k, v in GAME_STYLES.items()}
                 info = dict(topic=topic, subject="Mathematics", objectives=objectives, key_terms=key_terms,
                             game_styles=", ".join(styles[x] for x in game_styles) or "story_quest, platform_run, meteor_blaster",
                             lesson_notes=lesson_notes, curriculum=curriculum, grade_level=grade_level,

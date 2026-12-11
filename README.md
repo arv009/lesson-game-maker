@@ -73,6 +73,20 @@ Philippines where the student is the hero and a guide character teaches them one
   - *Platform run*: run and jump through a level, collect coins, hop over blobs, then jump up
     and hit the block with the right answer.
   - *Meteor blaster*: answers fall as meteors; zap the right one before it hits the city.
+  - *Habulan sa Barangay* (maze): move a carabao through barangay streets, dodge the chickens
+    and eat the tile with the right answer. A kalamansi makes the chickens run away.
+  - *Jeepney Rush*: steer the jeepney into the lane with the right answer. The road speeds up
+    with the streak.
+  - *Tindahan* (Grades 1 to 4): pay and give change at a sari-sari store by tapping peso coins
+    and bills.
+  - *Manipulatives*: build numbers with walis tingting (sticks, bundles of ten, rafts of a
+    hundred, with tying and untying for regrouping), or cut and color a bibingka for fractions.
+  - *Anggulo*: turn the arm on a protractor to make an angle (up to 360 degrees).
+  - *Lukso sa Number Line*: tap where the frog should jump on the number line.
+  - *Geoboard / Bakod*: stretch a band around pegs to build a shape with a given area or
+    perimeter. Perimeter shapes use only straight across and up-and-down sides.
+  The form shows which lessons and grades each type fits, and the AI uses a special type only
+  when it fits the lesson. Every type records answers for the dashboard and works offline.
 - **Progress percentage** while the game is being made, so nobody is left staring at a spinner.
 - A field journal review, a boss battle, the story's ending and the big ideas with formulas.
 - **Offline play**: "Download for offline play" saves the whole game as one HTML file (story,

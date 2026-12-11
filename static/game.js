@@ -330,6 +330,13 @@ const GAME_TYPES = {
   story_quest: ['Story quest', 'Learn from your guide, then solve problems to move the story forward.'],
   platform_run: ['Platform run', 'Learn first, then run, jump and hit the block with the right answer.'],
   meteor_blaster: ['Meteor blaster', 'Learn first, then zap the falling meteor with the right answer.'],
+  maze_chase: ['Habulan sa Barangay', 'Learn first, then guide the carabao through the maze, dodge the chickens and eat the right answer.'],
+  jeepney_rush: ['Jeepney Rush', 'Learn first, then steer the jeepney into the lane with the right answer.'],
+  tindahan: ['Tindahan', 'Learn first, then help at the sari-sari store: pay and give change with real pesos.'],
+  manipulatives: ['Manipulatives', 'Learn first, then build each answer with walis tingting or by cutting a bibingka.'],
+  anggulo: ['Anggulo', 'Learn first, then turn the arm on the protractor to make each angle.'],
+  number_jump: ['Lukso sa Number Line', 'Learn first, then show the frog where to jump on the number line.'],
+  geoboard: ['Bakod (geoboard)', 'Learn first, then stretch a band around the pegs to build each shape.'],
 };
 const GUIDE = G.guide || {name: 'Your guide', role: 'a friendly teacher', greeting: ''};
 const journal = []; // key terms the hero has learned
@@ -455,6 +462,8 @@ function playBeat(ci, bi) {
     const hasChoices = ['multiple_choice', 'true_false'].includes(q.type) && q.choices.length >= 2;
     if (C.game_type === 'platform_run' && hasChoices) return platformQuestion(q, o, next);
     if (C.game_type === 'meteor_blaster' && hasChoices) return meteorQuestion(q, o, next);
+    if (C.game_type === 'jeepney_rush' && hasChoices) return jeepneyQuestion(q, o, next);
+    if (C.game_type === 'maze_chase' && hasChoices) return mazeQuestion(q, o, next);
     return askOne(q, o, next);
   }
   advance();
@@ -638,13 +647,15 @@ function stopClock(note) {
 
 // ---------- one question (chapters teach and retry; the boss uses rematches) ----------
 function askOne(q, opts, onDone) {
+  q = fitManip(q);
   const t0 = Date.now();
   let hintUsed = false, tries = 0, locked = false, firstWrong = '', timedOut = false;
   const limit = timeFor(q);
   const letters = 'ABCD';
   const shown = q.type === 'true_false' ? q.choices : shuffle(q.choices);
 
-  const answerUI = q.type === 'number_line' ? numberLineUI(q)
+  const answerUI = MANIP_TYPES.includes(q.type) ? manipUI(q)
+    : q.type === 'number_line' ? numberLineUI(q)
     : q.type === 'number'
     ? `<form id="fill" class="fill"><input id="blank" inputmode="decimal" placeholder="Type a number, like 12, 0.5 or 3/4" autocomplete="off"><button class="btn primary">Check</button></form>`
     : q.type === 'fill_blank'
@@ -664,7 +675,7 @@ function askOne(q, opts, onDone) {
     <h2 class="question">${esc(q.question).replace(/_{3,}/g, '<span class="blank">______</span>')}</h2>
     ${answerUI}
     ${opts.quiz ? '' : '<div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>'}
-    <div id="feedback"></div>`, opts.boss ? 'boss-fight' : 'question-screen');
+    <div id="feedback"></div>`, opts.boss ? 'boss-fight' : 'question-screen' + themeClass(opts));
 
   const spokenChoices = q.type === 'multiple_choice' ? ' ' + shown.map((c, i) => `${letters[i]}. ${c}.`).join(' ') : q.type === 'true_false' ? ' True or false?' : '';
   narrate((q.setup ? q.setup + ' ' : '') + (TEAM_MODE ? `${team().name}, this one is yours. ` : '') + q.question + spokenChoices, opts.boss ? {rate: 0.95} : {});
@@ -698,6 +709,7 @@ function askOne(q, opts, onDone) {
       const blank = document.getElementById('blank');
       if (blank) { blank.classList.add('wrong'); blank.select(); }
       document.getElementById('nlmark')?.classList.add('wrong');
+      byId('manip')?.classList.add('tried');
       if (!hintUsed) showHint();
       fb.innerHTML = `<div class="feedback teach pop">${avatar(GUIDE.name)}
         <p><b>${timedOut ? "Time's up! Let's figure it out together." : "Not quite, but let's figure it out together."}</b> ${esc(q.explanation)}</p>
@@ -709,7 +721,7 @@ function askOne(q, opts, onDone) {
     locked = true;
     stopClock();
     const secs = (Date.now() - t0) / 1000;
-    logAnswer(q, opts, isRight, tries, secs, hintUsed, firstWrong, 'quest');
+    logAnswer(q, opts, isRight, tries, secs, hintUsed, firstWrong, (t => MANIP_GAMES.includes(t) ? t : 'quest')(themeClass(opts).replace(' theme-', '')));
     state.answered++;
     let gained = 0;
     if (isRight) {
@@ -743,6 +755,11 @@ function askOne(q, opts, onDone) {
     });
     const blank = document.getElementById('blank');
     if (blank) { blank.disabled = true; blank.classList.remove('wrong'); blank.classList.add(isRight ? 'right' : 'wrong'); }
+    if (MANIP_TYPES.includes(q.type)) {
+      byId('manip').classList.add('locked'); byId('mcheck').disabled = true;
+      byId('manip').querySelectorAll('button').forEach(b => { b.disabled = true; });
+      if (!isRight && manipReveal) manipReveal();
+    }
     if (q.type === 'number_line') {
       document.getElementById('nl').classList.add('locked');
       document.getElementById('nlcheck').disabled = true;
@@ -775,6 +792,7 @@ function askOne(q, opts, onDone) {
 
   document.querySelectorAll('.choice').forEach(b =>
     b.onclick = () => finish(b.dataset.c === q.answer, b.dataset.c));
+  if (MANIP_TYPES.includes(q.type)) wireManip(q, (ok, given) => finish(ok, given));
   if (q.type === 'number_line')
     wireNumberLine(q, v => finish(Math.abs(v - toNum(q.answer)) < lineSpec(q).step / 2 * 0.999, String(v)));
   const fill = document.getElementById('fill');
@@ -815,8 +833,10 @@ function wireNumberLine(q, onCheck) {
   const place = e => {
     if (byId('nl').classList.contains('locked')) return;
     const r = track.getBoundingClientRect();
+    const was = idx;
     idx = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * L.n);
     mark.style.left = 100 * idx / L.n + '%';
+    if (was !== idx) { mark.classList.remove('hop'); void mark.offsetWidth; mark.classList.add('hop'); }
     mark.hidden = false; mark.classList.remove('wrong'); btn.disabled = false;
   };
   track.onpointerdown = e => { drag = true; track.setPointerCapture(e.pointerId); place(e); };
@@ -831,8 +851,321 @@ function showLineAnswer(q) {
   el.hidden = false;
 }
 
+// ---------- hands-on answers: money, walis tingting, bibingka, angles, geoboard ----------
+// Each kind draws its own tools inside #manip and calls onCheck(isRight, whatTheStudentMade).
+// askOne treats them like any other question (hints, re-teach, half points, the dashboard).
+const MANIP_TYPES = ['money', 'build', 'angle', 'area_shape', 'perimeter_shape'];
+const MANIP_GAMES = ['tindahan', 'manipulatives', 'anggulo', 'number_jump', 'geoboard'];
+let manipReveal = null; // shows the right answer after the last try
+
+// A question whose answer does not suit its tools is asked as a typed number instead.
+function fitManip(q) {
+  if (!MANIP_TYPES.includes(q.type)) return q;
+  const a = toNum(q.answer), frac = String(q.answer).replace(/\s/g, '').match(/^(\d+)\/(\d+)$/);
+  const ok = q.type === 'money' ? Number.isInteger(a) && a >= 1 && a <= 5000
+    : q.type === 'build' ? (Number.isInteger(a) && a >= 0 && a <= 999) || (frac && +frac[2] >= 2 && +frac[2] <= 12 && +frac[1] <= 3 * +frac[2])
+    : q.type === 'angle' ? a >= 1 && a <= 360
+    : a > 0 && a <= 80 && Number.isInteger(a * 2);
+  return ok ? q : {...q, type: 'number'};
+}
+const mWrap = (kind, inner, note) => `<div class="manip manip-${kind}" id="manip">${inner}
+  ${note ? `<p class="m-note" id="mnote">${note}</p>` : '<p class="m-note" id="mnote"></p>'}
+  <div class="m-actions"><button class="btn ghost small" id="mclear" type="button">Start over</button>
+  <button class="btn primary" id="mcheck" type="button" disabled>Check</button></div></div>`;
+function manipUI(q) {
+  if (q.type === 'money') return moneyUI(q);
+  if (q.type === 'build') return /\//.test(q.answer) ? bibingkaUI(q) : tingtingUI(q);
+  if (q.type === 'angle') return angleUI(q);
+  return geoUI(q);
+}
+function wireManip(q, onCheck) {
+  manipReveal = null;
+  const locked = () => byId('manip').classList.contains('locked');
+  if (q.type === 'money') return wireMoney(q, onCheck, locked);
+  if (q.type === 'build') return /\//.test(q.answer) ? wireBibingka(q, onCheck, locked) : wireTingting(q, onCheck, locked);
+  if (q.type === 'angle') return wireAngle(q, onCheck, locked);
+  return wireGeo(q, onCheck, locked);
+}
+function mNote(text, bad) { const n = byId('mnote'); if (n) { n.textContent = text; n.classList.toggle('bad', !!bad); } }
+
+// --- Tindahan: pay with Philippine coins and bills ---
+const PESO = [1, 5, 10, 20, 50, 100, 200, 500, 1000];
+const pesoHTML = v => `<span class="peso ${v <= 20 ? 'coin' : 'bill'} p${v}"><b>${v}</b><small>${v === 1 ? 'piso' : 'piso'}</small></span>`;
+function moneyUI(q) {
+  const a = toNum(q.answer), set = PESO.filter(v => v <= Math.max(100, a));
+  return mWrap('money', `<div class="m-store"><div class="awning"></div><b>Tindahan</b></div>
+    <p class="muted">Tap the money to put it on the counter. Tap money on the counter to take it back.</p>
+    <div class="m-tray">${set.map(v => `<button type="button" class="m-pick" data-v="${v}" aria-label="${v} pesos">${pesoHTML(v)}</button>`).join('')}</div>
+    <div class="m-counter" id="mcounter"></div>
+    <div class="m-total">On the counter: <b id="mtotal">0</b> pesos</div>`);
+}
+function wireMoney(q, onCheck, locked) {
+  let pile = [];
+  const draw = () => {
+    const total = pile.reduce((s, v) => s + v, 0);
+    byId('mcounter').innerHTML = pile.length ? [...pile].sort((x, y) => y - x).map(v =>
+      `<button type="button" class="m-on" data-v="${v}">${pesoHTML(v)}</button>`).join('') : '<span class="m-empty">The counter is empty</span>';
+    byId('mtotal').textContent = total;
+    byId('mcheck').disabled = !pile.length || locked();
+    byId('mcounter').querySelectorAll('.m-on').forEach(b => b.onclick = () => {
+      if (locked()) return;
+      pile.splice(pile.indexOf(+b.dataset.v), 1); sfx.click(); draw();
+    });
+  };
+  byId('manip').querySelectorAll('.m-pick').forEach(b => b.onclick = () => {
+    if (locked() || pile.length >= 40) return;
+    pile.push(+b.dataset.v); tone([1500, 1900], 0.05, 'triangle', 0.08); draw();
+  });
+  byId('mclear').onclick = () => { if (!locked()) { pile = []; draw(); } };
+  byId('mcheck').onclick = () => {
+    const total = pile.reduce((s, v) => s + v, 0);
+    onCheck(numMatches(String(total), q.answer), `${total} pesos`);
+  };
+  manipReveal = () => {
+    let left = Math.round(toNum(q.answer)); const parts = [];
+    for (const v of [...PESO].reverse()) while (left >= v) { parts.push(v); left -= v; }
+    mNote(`One way to pay ${q.answer} pesos: ${parts.join(' + ')}.`);
+  };
+  draw();
+}
+
+// --- Manipulatives: walis tingting sticks, bundles of ten and rafts of a hundred ---
+const TT = {
+  1: '<svg viewBox="0 0 8 60" class="tt tt1"><rect x="2" y="1" width="4" height="58" rx="2" fill="#d6ad6b" stroke="#7c5a2a" stroke-width="1"/></svg>',
+  10: `<svg viewBox="0 0 40 60" class="tt tt10">${Array.from({length: 10}, (_, i) =>
+        `<rect x="${1.5 + i * 3.7}" y="1" width="3" height="58" rx="1.5" fill="#d6ad6b" stroke="#7c5a2a" stroke-width=".8"/>`).join('')}
+        <rect x="0" y="26" width="40" height="7" rx="2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1"/></svg>`,
+  100: `<svg viewBox="0 0 64 64" class="tt tt100"><rect x="1" y="1" width="62" height="62" rx="4" fill="#e8c88f" stroke="#7c5a2a" stroke-width="1.5"/>
+        ${Array.from({length: 9}, (_, i) => `<line x1="${7.2 + i * 6.2}" y1="3" x2="${7.2 + i * 6.2}" y2="61" stroke="#a0773e" stroke-width="1"/>`).join('')}
+        <rect x="1" y="14" width="62" height="6" fill="#2563eb"/><rect x="1" y="44" width="62" height="6" fill="#2563eb"/></svg>`,
+};
+const TT_NAME = {100: ['raft', 'rafts', 'Hundreds'], 10: ['bundle', 'bundles', 'Tens'], 1: ['stick', 'sticks', 'Ones']};
+function tingtingUI(q) {
+  return mWrap('tingting', `<p class="muted">Build the number with walis tingting. Tap a picture to add it. Tap a piece on the mat to take it away.</p>
+    <div class="tt-src">${[100, 10, 1].map(v => `<button type="button" class="tt-add" data-v="${v}">${TT[v]}<span>+ ${v === 1 ? '1 stick' : v === 10 ? '1 bundle (10)' : '1 raft (100)'}</span></button>`).join('')}</div>
+    <div class="tt-mat">${[100, 10, 1].map(v => `<div class="tt-col"><div class="tt-head">${TT_NAME[v][2]}</div>
+      <div class="tt-pile" id="tt${v}"></div><div class="tt-count" id="ttc${v}">0</div></div>`).join('')}</div>
+    <div class="tt-trade">
+      <button type="button" class="btn small" id="tie10">Tie 10 sticks into a bundle</button>
+      <button type="button" class="btn small" id="untie10">Open a bundle into 10 sticks</button>
+      <button type="button" class="btn small" id="tie100">Tie 10 bundles into a raft</button>
+      <button type="button" class="btn small" id="untie100">Open a raft into 10 bundles</button></div>`);
+}
+function wireTingting(q, onCheck, locked) {
+  const n = {100: 0, 10: 0, 1: 0};
+  const value = () => 100 * n[100] + 10 * n[10] + n[1];
+  const draw = () => {
+    for (const v of [100, 10, 1]) {
+      byId('tt' + v).innerHTML = Array.from({length: n[v]}, () => `<button type="button" class="tt-piece" data-v="${v}">${TT[v]}</button>`).join('');
+      byId('ttc' + v).textContent = `${n[v]} ${n[v] === 1 ? TT_NAME[v][0] : TT_NAME[v][1]}`;
+      byId('tt' + v).querySelectorAll('.tt-piece').forEach(b => b.onclick = () => { if (!locked()) { n[v]--; sfx.click(); draw(); } });
+    }
+    byId('tie10').hidden = n[1] < 10; byId('untie10').hidden = n[10] < 1 || n[1] >= 10;
+    byId('tie100').hidden = n[10] < 10; byId('untie100').hidden = n[100] < 1 || n[10] >= 10;
+    byId('mcheck').disabled = value() === 0 && toNum(q.answer) !== 0 || locked();
+  };
+  byId('tie10').onclick = () => { if (!locked() && n[1] >= 10) { n[1] -= 10; n[10]++; sfx.click(); draw(); } };
+  byId('untie10').onclick = () => { if (!locked() && n[10] >= 1) { n[10]--; n[1] += 10; sfx.click(); draw(); } };
+  byId('tie100').onclick = () => { if (!locked() && n[10] >= 10) { n[10] -= 10; n[100]++; sfx.click(); draw(); } };
+  byId('untie100').onclick = () => { if (!locked() && n[100] >= 1) { n[100]--; n[10] += 10; sfx.click(); draw(); } };
+  byId('manip').querySelectorAll('.tt-add').forEach(b => b.onclick = () => {
+    const v = +b.dataset.v;
+    if (locked() || n[v] >= 19) return;
+    n[v]++; tone([700], 0.05, 'triangle', 0.08); draw();
+  });
+  byId('mclear').onclick = () => { if (!locked()) { n[100] = n[10] = n[1] = 0; draw(); } };
+  byId('mcheck').onclick = () => onCheck(value() === Math.round(toNum(q.answer)),
+    `${value()} (${n[100]} hundreds, ${n[10]} tens, ${n[1]} ones)`);
+  manipReveal = () => {
+    const a = Math.round(toNum(q.answer));
+    mNote(`${a} = ${Math.floor(a / 100)} raft${Math.floor(a / 100) === 1 ? '' : 's'} (hundreds), ${Math.floor(a / 10) % 10} bundle${Math.floor(a / 10) % 10 === 1 ? '' : 's'} (tens) and ${a % 10} stick${a % 10 === 1 ? '' : 's'} (ones).`);
+  };
+  draw();
+}
+
+// --- Manipulatives: cut and color a bibingka to show a fraction ---
+function bibingkaUI(q) {
+  return mWrap('bibingka', `<p class="muted">Choose how many equal parts to cut, then tap the parts to color them.</p>
+    <div class="bb-cut"><button type="button" class="btn small" id="bbless">Fewer parts</button>
+      <span>Cut into <b id="bbn">1</b> equal part<span id="bbs"></span></span>
+      <button type="button" class="btn small" id="bbmore">More parts</button></div>
+    <div class="bb-row" id="bbrow"></div>`);
+}
+function wireBibingka(q, onCheck, locked) {
+  const target = toNum(q.answer), wholes = Math.max(1, Math.ceil(target - 1e-9));
+  let parts = 1, shaded = new Set();
+  const wedge = (k, n) => {
+    if (n === 1) return '<circle cx="60" cy="60" r="52"/>';
+    const a0 = -Math.PI / 2 + 2 * Math.PI * k / n, a1 = a0 + 2 * Math.PI / n;
+    const p = a => `${(60 + 52 * Math.cos(a)).toFixed(2)} ${(60 + 52 * Math.sin(a)).toFixed(2)}`;
+    return `<path d="M60 60 L${p(a0)} A52 52 0 ${n === 2 ? 0 : 0} 1 ${p(a1)} Z"/>`;
+  };
+  const draw = () => {
+    byId('bbn').textContent = parts; byId('bbs').textContent = parts === 1 ? '' : 's';
+    byId('bbrow').innerHTML = Array.from({length: wholes}, (_, w) => `<svg viewBox="0 0 120 120" class="bb">
+      <circle cx="60" cy="60" r="56" fill="#7c2d12"/>${Array.from({length: parts}, (_, k) => {
+        const id = w * parts + k, on = shaded.has(id);
+        return `<g class="bb-part ${on ? 'on' : ''}" data-id="${id}" fill="${on ? '#f59e0b' : '#fde7b0'}" stroke="#7c2d12" stroke-width="2">${wedge(k, parts)}</g>`;
+      }).join('')}<circle cx="60" cy="60" r="3" fill="#7c2d12"/></svg>`).join('');
+    byId('bbrow').querySelectorAll('.bb-part').forEach(g => g.onclick = () => {
+      if (locked()) return;
+      const id = +g.dataset.id; shaded.has(id) ? shaded.delete(id) : shaded.add(id); sfx.click(); draw();
+    });
+    byId('mcheck').disabled = locked() || parts < 2;
+    mNote(parts < 2 ? 'First cut the bibingka into equal parts.' : `Colored: ${shaded.size} of ${parts} parts${wholes > 1 ? ' in each bibingka' : ''}.`);
+  };
+  const setParts = k => { if (locked()) return; parts = Math.max(1, Math.min(12, k)); shaded = new Set(); sfx.click(); draw(); };
+  byId('bbless').onclick = () => setParts(parts - 1);
+  byId('bbmore').onclick = () => setParts(parts + 1);
+  byId('mclear').onclick = () => { if (!locked()) { shaded = new Set(); draw(); } };
+  byId('mcheck').onclick = () => onCheck(parts >= 2 && Math.abs(shaded.size / parts - target) < 1e-9, `${shaded.size}/${parts}`);
+  manipReveal = () => {
+    const [a, b] = String(q.answer).replace(/\s/g, '').split('/');
+    mNote(`To show ${a}/${b}: cut each bibingka into ${b} equal parts and color ${a} of them.`);
+  };
+  draw();
+}
+
+// --- Anggulo: turn a ray on a protractor ---
+function angleUI(q) {
+  const full = toNum(q.answer) > 180;
+  return mWrap('angle', `<p class="muted">Drag the blue arm (or use the buttons) to make the angle, then check.</p>
+    <svg viewBox="${full ? '0 0 320 320' : '0 0 320 196'}" class="ang ${full ? 'full' : ''}" id="ang"></svg>
+    <div class="ang-nudge"><button type="button" class="btn small" data-d="-5">-5</button><button type="button" class="btn small" data-d="-1">-1</button>
+      <button type="button" class="btn small" data-d="1">+1</button><button type="button" class="btn small" data-d="5">+5</button></div>`);
+}
+function wireAngle(q, onCheck, locked) {
+  const svg = byId('ang'), full = svg.classList.contains('full');
+  const cx = 160, cy = full ? 160 : 180, R = full ? 140 : 150;
+  let deg = 0, moved = false, reveal = null;
+  const pt = (d, r) => [cx + r * Math.cos(-d * Math.PI / 180), cy + r * Math.sin(-d * Math.PI / 180)];
+  const draw = () => {
+    let t = '';
+    if (full) t += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#eef4ff" stroke="#93c5fd" stroke-width="2"/>`;
+    else t += `<path d="M${cx - R} ${cy} A${R} ${R} 0 0 1 ${cx + R} ${cy} Z" fill="#eef4ff" stroke="#93c5fd" stroke-width="2"/>`;
+    for (let d = 0; d <= (full ? 355 : 180); d += 5) {
+      const big = d % 10 === 0, [x1, y1] = pt(d, R), [x2, y2] = pt(d, R - (big ? 12 : 6));
+      t += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#64748b" stroke-width="${big ? 1.6 : 1}"/>`;
+      if (d % (full ? 30 : 20) === 0) { const [lx, ly] = pt(d, R - 24); t += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" class="ang-lbl">${d}</text>`; }
+    }
+    if (deg > 0) {
+      const [ax, ay] = pt(deg, 46), large = deg > 180 ? 1 : 0;
+      t += `<path d="M${cx} ${cy} L${cx + 46} ${cy} A46 46 0 ${large} 0 ${ax.toFixed(1)} ${ay.toFixed(1)} Z" fill="#facc15" opacity=".55"/>`;
+    }
+    if (reveal != null) { const [rx, ry] = pt(reveal, R - 4); t += `<line x1="${cx}" y1="${cy}" x2="${rx.toFixed(1)}" y2="${ry.toFixed(1)}" stroke="#16a34a" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round"/>`; }
+    const [bx, by] = pt(0, R - 4), [hx, hy] = pt(deg, R - 4);
+    t += `<line x1="${cx}" y1="${cy}" x2="${bx}" y2="${by}" stroke="#1e1b4b" stroke-width="6" stroke-linecap="round"/>`;
+    t += `<line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#0038A8" stroke-width="6" stroke-linecap="round"/>`;
+    t += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="13" fill="#F9423A" stroke="#fff" stroke-width="3" class="ang-handle"/>`;
+    t += `<circle cx="${cx}" cy="${cy}" r="6" fill="#1e1b4b"/>`;
+    if (locked()) t += `<text x="${cx}" y="${cy - 56}" text-anchor="middle" class="ang-read">${deg}°</text>`;
+    svg.innerHTML = t;
+    byId('mcheck').disabled = !moved || locked();
+  };
+  const setDeg = d => { if (locked()) return; deg = ((Math.round(d) % 360) + 360) % 360; if (!full) deg = Math.min(180, deg > 270 ? 0 : deg); moved = true; draw(); };
+  let drag = false;
+  const fromEvent = e => {
+    const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+    const x = (e.clientX - r.left) * vb.width / r.width, y = (e.clientY - r.top) * vb.height / r.height;
+    setDeg(Math.atan2(cy - y, x - cx) * 180 / Math.PI);
+  };
+  svg.onpointerdown = e => { if (locked()) return; drag = true; svg.setPointerCapture(e.pointerId); fromEvent(e); };
+  svg.onpointermove = e => { if (drag) fromEvent(e); };
+  svg.onpointerup = () => { drag = false; };
+  byId('manip').querySelectorAll('.ang-nudge button').forEach(b => b.onclick = () => setDeg(deg + +b.dataset.d));
+  byId('mclear').onclick = () => { if (!locked()) { deg = 0; moved = false; draw(); } };
+  byId('mcheck').onclick = () => onCheck(Math.min(Math.abs(deg - toNum(q.answer)), Math.abs(deg + 360 - toNum(q.answer))) <= 2, `${deg} degrees`);
+  manipReveal = () => { reveal = toNum(q.answer); draw(); mNote(`You made ${deg}°. The green dashed arm shows ${q.answer}°.`); };
+  draw();
+}
+
+// --- Geoboard / Bakod: stretch a band around pegs ---
+function geoSize(q) {
+  const a = toNum(q.answer);
+  return Math.max(6, Math.min(10, (q.type === 'area_shape' ? Math.ceil(Math.sqrt(a)) : Math.ceil(a / 4)) + 3));
+}
+function geoUI(q) {
+  const n = geoSize(q), size = (n - 1) * 40 + 40;
+  return mWrap('geo', `<p class="muted">Tap pegs one by one to stretch the band. Tap the first peg again to close the shape. Pegs are 1 unit apart.</p>
+    <svg viewBox="0 0 ${size} ${size}" class="geo" id="geo"></svg>
+    <div class="ang-nudge"><button type="button" class="btn small" id="gundo">Undo</button></div>`);
+}
+function wireGeo(q, onCheck, locked) {
+  const n = geoSize(q), svg = byId('geo'), P = i => 20 + i * 40;
+  let path = [], closed = false, example = null;
+  const key = ([x, y]) => x + ',' + y;
+  const area = pts => Math.abs(pts.reduce((s, [x, y], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; return s + x * y2 - x2 * y; }, 0)) / 2;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const segsCross = (a, b, c, d) => { const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)); };
+  const simple = pts => { const m = pts.length;
+    for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) {
+      if (j === i + 1 || (i === 0 && j === m - 1)) continue;
+      if (segsCross(pts[i], pts[(i + 1) % m], pts[j], pts[(j + 1) % m])) return false;
+    } return true; };
+  const corners = pts => pts.filter((p, i) => cross(pts[(i + pts.length - 1) % pts.length], p, pts[(i + 1) % pts.length]) !== 0);
+  const draw = () => {
+    let t = `<rect x="2" y="2" width="${(n - 1) * 40 + 36}" height="${(n - 1) * 40 + 36}" rx="12" fill="#c08a4a" stroke="#7c4a1a" stroke-width="3"/>`;
+    if (example) t += `<polygon points="${example.map(([x, y]) => `${P(x)},${P(y)}`).join(' ')}" fill="#16a34a" opacity=".25" stroke="#16a34a" stroke-width="4" stroke-dasharray="8 6"/>`;
+    if (path.length) {
+      const pts = path.map(([x, y]) => `${P(x)},${P(y)}`).join(' ');
+      t += closed ? `<polygon points="${pts}" fill="#F9423A" fill-opacity=".28" stroke="#F9423A" stroke-width="5" stroke-linejoin="round"/>`
+                  : `<polyline points="${pts}" fill="none" stroke="#F9423A" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const first = path.length && !closed && key(path[0]) === key([x, y]);
+      t += `<circle cx="${P(x)}" cy="${P(y)}" r="${first ? 9 : 6}" class="peg ${first ? 'first' : ''}" data-x="${x}" data-y="${y}"/>`;
+      t += `<circle cx="${P(x)}" cy="${P(y)}" r="18" fill="transparent" class="peg-hit" data-x="${x}" data-y="${y}"/>`;
+    }
+    svg.innerHTML = t;
+    byId('mcheck').disabled = !closed || locked();
+    svg.querySelectorAll('.peg-hit').forEach(c => c.onclick = () => tap([+c.dataset.x, +c.dataset.y]));
+  };
+  const tap = p => {
+    if (locked() || closed) return;
+    if (path.length >= 3 && key(p) === key(path[0])) { closed = true; sfx.right(); mNote('Shape closed. Check it, or press Undo to change it.'); return draw(); }
+    if (path.some(o => key(o) === key(p))) return mNote('The band already goes around that peg.', true);
+    path.push(p); tone([600 + path.length * 40], 0.05, 'triangle', 0.08); mNote(''); draw();
+  };
+  byId('gundo').onclick = () => { if (locked()) return; if (closed) closed = false; else path.pop(); mNote(''); draw(); };
+  byId('mclear').onclick = () => { if (!locked()) { path = []; closed = false; mNote(''); draw(); } };
+  byId('mcheck').onclick = () => {
+    if (!simple(path)) return mNote('The band crosses itself. Make a shape whose sides do not cross.', true);
+    const c = corners(path);
+    if (c.length < 3) return mNote('That is a straight line, not a shape. Add more pegs.', true);
+    const qt = q.question.toLowerCase(), sides = c.map((p, i) => [p, c[(i + 1) % c.length]]);
+    const len = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let value, given;
+    if (q.type === 'perimeter_shape') {
+      if (sides.some(([a, b]) => a[0] !== b[0] && a[1] !== b[1]))
+        return mNote('For perimeter, use only sides that go straight across or straight up and down.', true);
+      value = sides.reduce((s, sd) => s + len(sd), 0); given = `perimeter ${value}`;
+    } else { value = area(path); given = `area ${value}`; }
+    let isRight = Math.abs(value - toNum(q.answer)) < 1e-9;
+    const rightAngles = c.length === 4 && c.every((p, i) => { const a = c[(i + 3) % 4], b = c[(i + 1) % 4];
+      return (a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1]) === 0; });
+    if (/\bsquare\b(?! units?)/.test(qt.replace(/square units?/g, '')) && !(rightAngles && len(sides[0]) === len(sides[1]))) { isRight = false; given += ' (not a square)'; }
+    else if (/rectangle/.test(qt) && !rightAngles) { isRight = false; given += ' (not a rectangle)'; }
+    else if (/triangle/.test(qt) && c.length !== 3) { isRight = false; given += ' (not a triangle)'; }
+    onCheck(isRight, given);
+  };
+  manipReveal = () => {
+    const a = toNum(q.answer);
+    let w = 0, h = 0;
+    for (let i = 1; i < n; i++) for (let j = 1; j < n; j++)
+      if ((q.type === 'area_shape' ? i * j === a : 2 * (i + j) === a) && !w && (!/\bsquare\b/.test(q.question.toLowerCase().replace(/square units?/g, '')) || i === j)) { w = i; h = j; }
+    if (w) { example = [[0, 0], [w, 0], [w, h], [0, h]]; draw(); mNote(`One shape that works: the green ${w} by ${h} rectangle.`); }
+  };
+  draw();
+}
+
 // ---------- shared scoring for the arcade games ----------
 let activeGame = null; // the running arcade game, stopped whenever the screen changes
+// Chapter look: a store for Tindahan, a pond for Lukso sa Number Line, and so on (not in quizzes or the boss).
+function themeClass(opts) {
+  const t = !opts.quiz && !opts.boss && opts.levelIndex != null ? (CHAPTERS[opts.levelIndex] || {}).game_type : '';
+  return t ? ` theme-${t}` : '';
+}
 function stopActiveGame() { if (activeGame) { activeGame.stop(); activeGame = null; } }
 
 function firstMiss(levelIndex) {
@@ -1171,6 +1504,261 @@ function meteorQuestion(q, opts, onDone) {
     stopClock('No rush now');
   });
   place();
+  raf = requestAnimationFrame(loop);
+  activeGame = {stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', key, true); }};
+}
+
+// Shared by the choice games below: a first miss re-teaches, a second ends the question.
+function choiceGame(q, opts, onDone, mode, hooks) {
+  const t0 = Date.now();
+  const g = {tries: 0, hintUsed: false, locked: false, calm: false};
+  g.pick = (choice, onWrongFirst) => {
+    if (g.locked) return;
+    g.tries++;
+    const isRight = choice === q.answer, fb = byId('feedback');
+    if (!isRight && g.tries === 1) {
+      opts.firstWrong = choice;
+      stopClock('No rush now'); firstMiss(opts.levelIndex);
+      if (!g.hintUsed && byId('hint')) byId('hint').click();
+      fb.innerHTML = teachHTML(q); g.calm = true;
+      if (onWrongFirst) onWrongFirst();
+      return false;
+    }
+    g.locked = true; stopClock();
+    logAnswer(q, opts, isRight, g.tries, (Date.now() - t0) / 1000, g.hintUsed, opts.firstWrong, mode);
+    const gained = award(isRight, g.tries, (Date.now() - t0) / 1000, timeFor(q), g.hintUsed, opts.levelIndex);
+    byId('hint')?.remove();
+    if (hooks.done) hooks.done(isRight);
+    fb.innerHTML = resultHTML(q, isRight, gained, g.tries);
+    const nb = byId('next');
+    nb.scrollIntoView({block: 'center', behavior: 'smooth'});
+    nb.onclick = () => { nb.disabled = true; stopActiveGame(); onDone(isRight); };
+    return isRight;
+  };
+  arcadeHint(q, () => { g.hintUsed = true; });
+  startClock(timeFor(q), () => {
+    if (g.locked || g.tries > 0) return;
+    g.tries = 1; opts.firstWrong = '(time ran out)'; g.calm = true;
+    firstMiss(opts.levelIndex);
+    if (!g.hintUsed && byId('hint')) byId('hint').click();
+    byId('feedback').innerHTML = teachHTML(q, true);
+    stopClock('No rush now');
+  });
+  return g;
+}
+
+// ---------- arcade game: Jeepney Rush ----------
+// Steer the jeepney into the lane with the right answer, then drive through its sign.
+const JEEP_SVG = `<svg viewBox="0 0 80 96" class="jeep-art"><rect x="8" y="10" width="64" height="12" rx="4" fill="#facc15" stroke="#1e1b4b" stroke-width="2.5"/>
+  <text x="40" y="20" text-anchor="middle" font-size="8" font-weight="800" fill="#b91c1c" font-family="Arial">MATHLARO</text>
+  <rect x="6" y="22" width="68" height="56" rx="8" fill="#e2e8f0" stroke="#1e1b4b" stroke-width="2.5"/>
+  <rect x="13" y="27" width="54" height="20" rx="4" fill="#7dd3fc" stroke="#1e1b4b" stroke-width="2"/>
+  <rect x="6" y="52" width="68" height="6" fill="#F9423A"/><rect x="6" y="58" width="68" height="4" fill="#0038A8"/>
+  <circle cx="18" cy="68" r="6" fill="#fde047" stroke="#1e1b4b" stroke-width="2"/><circle cx="62" cy="68" r="6" fill="#fde047" stroke="#1e1b4b" stroke-width="2"/>
+  <rect x="30" y="64" width="20" height="9" rx="2" fill="#94a3b8" stroke="#1e1b4b" stroke-width="1.6"/>
+  <path d="M40 2 L46 10 L34 10 Z" fill="#cbd5e1" stroke="#1e1b4b" stroke-width="1.6"/>
+  <rect x="4" y="78" width="16" height="14" rx="4" fill="#1e1b4b"/><rect x="60" y="78" width="16" height="14" rx="4" fill="#1e1b4b"/></svg>`;
+function jeepneyQuestion(q, opts, onDone) {
+  const choices = q.type === 'true_false' ? [...q.choices] : shuffle(q.choices), n = choices.length;
+  screen(arcadeTop(q, opts, 'Jeepney Rush',
+      'Left and Right arrows (or tap a lane) to steer. Press Up, Space or <b>Go!</b> to drive through the sign with the right answer.') + `
+    <div class="road" id="road" style="--lanes:${n};--spd:${Math.max(0.16, 0.5 - 0.07 * state.streak).toFixed(2)}s">
+      ${choices.map((c, i) => `<div class="lane" data-i="${i}"><div class="sign" id="sign${i}"><span class="mk">${i + 1}</span><span class="mv">${esc(c)}</span></div></div>`).join('')}
+      <div class="jeep" id="jeep">${JEEP_SVG}</div>
+    </div>
+    <div class="pad"><button class="btn" data-k="left">Left</button><button class="btn primary" data-k="go">Go!</button><button class="btn" data-k="right">Right</button></div>
+    <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
+    <div id="feedback"></div>`, 'question-screen jeep-screen');
+  const jeep = byId('jeep'), road = byId('road'), blocked = new Set();
+  let lane = Math.floor((n - 1) / 2), driving = false;
+  const g = choiceGame(q, opts, onDone, 'jeepney', {done: () => road.classList.add('stopped')});
+  const place = () => { jeep.style.left = `${100 * (lane + 0.5) / n}%`; };
+  const steer = d => { if (driving || g.locked) return; lane = Math.max(0, Math.min(n - 1, lane + d)); sfx.click(); place(); };
+  const go = () => {
+    if (driving || g.locked) return;
+    if (blocked.has(lane)) { jeep.classList.remove('bump'); void jeep.offsetWidth; jeep.classList.add('bump'); return; }
+    driving = true; tone([300, 420, 560], 0.08, 'square', 0.06);
+    jeep.classList.add('drive');
+    setTimeout(() => {
+      const i = lane, sign = byId('sign' + i), right = choices[i] === q.answer;
+      sign.classList.add(right ? 'pass' : 'crash');
+      if (!right) blocked.add(i);
+      const res = g.pick(choices[i]);
+      if (!right && !g.locked) {
+        setTimeout(() => { jeep.classList.remove('drive'); driving = false; }, 450);
+      } else if (!res) choices.forEach((c, k) => { if (c === q.answer) byId('sign' + k).classList.add('reveal'); });
+    }, 650);
+  };
+  road.querySelectorAll('.lane').forEach(el => el.onclick = () => {
+    const i = +el.dataset.i;
+    if (i === lane) go(); else { if (driving || g.locked) return; lane = i; sfx.click(); place(); }
+  });
+  document.querySelectorAll('.pad [data-k]').forEach(b => b.onclick = () => (b.dataset.k === 'go' ? go() : steer(b.dataset.k === 'left' ? -1 : 1)));
+  const key = e => {
+    if (e.target.tagName === 'INPUT') return;
+    const k = e.key;
+    if (['ArrowLeft', 'a', 'A'].includes(k)) steer(-1);
+    else if (['ArrowRight', 'd', 'D'].includes(k)) steer(1);
+    else if (['ArrowUp', ' ', 'w', 'W', 'Enter'].includes(k)) go();
+    else if ('1234'.includes(k) && +k <= n) { lane = +k - 1; place(); setTimeout(go, 150); }
+    else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  };
+  window.addEventListener('keydown', key, true);
+  place();
+  activeGame = {stop() { window.removeEventListener('keydown', key, true); }};
+}
+
+// ---------- arcade game: Habulan sa Barangay (maze chase) ----------
+// Guide the carabao through the barangay maze, dodge the chickens, and eat the tile with the right answer.
+// A kalamansi makes the chickens run away for a few seconds.
+const MAZE = [
+  '###############',
+  '#A.....#.....B#',
+  '#.###.###.###.#',
+  '#.............#',
+  '#.##.##.##.##.#',
+  '#K...#HHH#...K#',
+  '#.##.#...#.##.#',
+  '#.............#',
+  '#.###.###.###.#',
+  '#C.....#.....D#',
+  '###############',
+];
+function mazeQuestion(q, opts, onDone) {
+  const choices = q.type === 'true_false' ? [...q.choices] : shuffle(q.choices);
+  screen(arcadeTop(q, opts, 'Habulan sa Barangay',
+      'Arrow keys, WASD, swipe or the buttons to move the carabao. Eat the tile with the <b>right answer</b>. ' +
+      'Watch out for the chickens! A green kalamansi makes them run away.') + `
+    <div class="maze" id="maze"><canvas id="mz" width="600" height="440" tabindex="0"></canvas><div id="mzlabels"></div>
+      <div class="coins" id="grains">Palay 0</div></div>
+    <div class="pad pad4"><button class="btn" data-k="up">Up</button><button class="btn" data-k="left">Left</button>
+      <button class="btn" data-k="down">Down</button><button class="btn" data-k="right">Right</button></div>
+    <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
+    <div id="feedback"></div>`, 'question-screen maze-screen');
+  const cv = byId('mz'), ctx = cv.getContext('2d'), W = MAZE[0].length, H = MAZE.length, S = 40;
+  const wall = (x, y) => (MAZE[y] || '')[x] === '#' || (MAZE[y] || '')[x] === undefined;
+  const tiles = [], grains = new Set(), limes = [];
+  MAZE.forEach((row, y) => [...row].forEach((ch, x) => {
+    const i = 'ABCD'.indexOf(ch);
+    if (i >= 0 && i < choices.length) tiles.push({x, y, c: choices[i], alive: true});
+    else if (ch === 'K') limes.push({x, y, alive: true});
+    else if (ch === '.') grains.add(x + ',' + y);
+  }));
+  byId('mzlabels').innerHTML = tiles.map((t, i) =>
+    `<div class="mz-tile" id="mzt${i}" style="left:${100 * (t.x + 0.5) / W}%;top:${100 * (t.y + 0.5) / H}%">${esc(t.c)}</div>`).join('');
+  const DIRS = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
+  const START = {x: 7, y: 7};
+  const me = {x: START.x, y: START.y, dir: null, want: null, safe: 0};
+  const hens = [{x: 6, y: 5, dir: 'down', home: [6, 5]}, {x: 8, y: 5, dir: 'up', home: [8, 5]}];
+  let power = 0, eaten = 0, raf, last = performance.now(), started = performance.now();
+  const g = choiceGame(q, opts, onDone, 'maze', {done: () => cancelAnimationFrame(raf)});
+  const atCenter = o => Math.abs(o.x - Math.round(o.x)) < 0.06 && Math.abs(o.y - Math.round(o.y)) < 0.06;
+  const open = (o, d) => d && !wall(Math.round(o.x) + DIRS[d][0], Math.round(o.y) + DIRS[d][1]) &&
+    !(o === me && MAZE[Math.round(o.y) + DIRS[d][1]][Math.round(o.x) + DIRS[d][0]] === 'H');
+  const move = (o, speed, dt) => {
+    if (!o.dir) return;
+    let step = speed * dt;
+    while (step > 0) {
+      const tx = Math.round(o.x) + (atCenter(o) ? DIRS[o.dir][0] : 0), ty = Math.round(o.y) + (atCenter(o) ? DIRS[o.dir][1] : 0);
+      const gx = atCenter(o) ? tx : (DIRS[o.dir][0] > 0 ? Math.ceil(o.x) : DIRS[o.dir][0] < 0 ? Math.floor(o.x) : Math.round(o.x));
+      const gy = atCenter(o) ? ty : (DIRS[o.dir][1] > 0 ? Math.ceil(o.y) : DIRS[o.dir][1] < 0 ? Math.floor(o.y) : Math.round(o.y));
+      const dist = Math.abs(gx - o.x) + Math.abs(gy - o.y), d = Math.min(step, dist || step);
+      if (atCenter(o) && !open(o, o.dir)) { o.x = Math.round(o.x); o.y = Math.round(o.y); return; }
+      o.x += DIRS[o.dir][0] * d; o.y += DIRS[o.dir][1] * d; step -= d;
+      if (atCenter(o)) { o.x = Math.round(o.x); o.y = Math.round(o.y); if (o.onCell) o.onCell(); if (step > 0 && !open(o, o.dir)) return; }
+    }
+  };
+  me.onCell = () => {
+    if (me.want && open(me, me.want)) me.dir = me.want;
+    const k = me.x + ',' + me.y;
+    if (grains.delete(k)) { eaten++; byId('grains').textContent = `Palay ${eaten}`; if (eaten % 3 === 0) tone([1300], 0.03, 'triangle', 0.05); }
+    limes.forEach(l => { if (l.alive && l.x === me.x && l.y === me.y) { l.alive = false; power = 6; sfx.combo(); banner('Kalamansi! The chickens run away', 'combo'); } });
+    tiles.forEach((t, i) => {
+      if (!t.alive || t.x !== me.x || t.y !== me.y || g.locked) return;
+      t.alive = false;
+      const el = byId('mzt' + i), right = t.c === q.answer;
+      el.classList.add(right ? 'eaten' : 'wrong');
+      const res = g.pick(t.c);
+      if (g.locked && !res) tiles.forEach((o, j) => { if (o.c === q.answer) byId('mzt' + j).classList.add('reveal'); });
+    });
+  };
+  const back = () => { me.x = START.x; me.y = START.y; me.dir = null; me.want = null; me.safe = 1.6; };
+  hens.forEach(h => { h.onCell = () => {
+    const opts2 = Object.keys(DIRS).filter(d => open(h, d) && !(DIRS[d][0] === -DIRS[h.dir][0] && DIRS[d][1] === -DIRS[h.dir][1]));
+    const choicesD = opts2.length ? opts2 : Object.keys(DIRS).filter(d => open(h, d));
+    if (!choicesD.length) return;
+    const score = d => Math.hypot(h.x + DIRS[d][0] - me.x, h.y + DIRS[d][1] - me.y) * (power > 0 ? -1 : 1);
+    h.dir = Math.random() < 0.3 ? choicesD[Math.floor(Math.random() * choicesD.length)] : choicesD.sort((a, b) => score(a) - score(b))[0];
+  }; });
+  const want = d => { if (g.locked) return; me.want = d; if (!me.dir || atCenter(me) && open(me, d)) me.dir = d;
+    else if (DIRS[d][0] === -DIRS[me.dir][0] && DIRS[d][1] === -DIRS[me.dir][1]) me.dir = d; };
+  function drawHen(h) {
+    const x = (h.x + 0.5) * S, y = (h.y + 0.5) * S, scared = power > 0;
+    ctx.fillStyle = scared ? '#93c5fd' : '#fff'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 13, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(x - 3, y - 10, 4, 0, Math.PI * 2); ctx.arc(x + 3, y - 11, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(x + 11, y); ctx.lineTo(x + 18, y + 3); ctx.lineTo(x + 11, y + 6); ctx.fill();
+    ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(x + 5, y - 2, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  function drawMe() {
+    const x = (me.x + 0.5) * S, y = (me.y + 0.5) * S;
+    if (me.safe > 0 && Math.floor(me.safe * 8) % 2) return;
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
+    ctx.fillStyle = '#e5e7eb'; ctx.beginPath(); ctx.moveTo(x - 10, y - 8); ctx.quadraticCurveTo(x - 20, y - 18, x - 18, y - 6);
+    ctx.moveTo(x + 10, y - 8); ctx.quadraticCurveTo(x + 20, y - 18, x + 18, y - 6); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.ellipse(x, y + 1, 14, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.ellipse(x, y + 7, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(x - 5, y - 2, 2, 0, Math.PI * 2); ctx.arc(x + 5, y - 2, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  function draw() {
+    ctx.fillStyle = '#f5e6c4'; ctx.fillRect(0, 0, cv.width, cv.height);
+    MAZE.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === '#') { ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.roundRect(x * S + 2, y * S + 2, S - 4, S - 4, 9); ctx.fill();
+        ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(x * S + 14, y * S + 14, 6, 0, Math.PI * 2); ctx.fill(); }
+      if (ch === 'H') { ctx.fillStyle = '#fde68a'; ctx.fillRect(x * S, y * S, S, S); }
+    }));
+    ctx.fillStyle = '#ca8a04';
+    grains.forEach(k => { const [x, y] = k.split(',').map(Number); ctx.beginPath(); ctx.ellipse((x + 0.5) * S, (y + 0.5) * S, 3, 4.5, 0.5, 0, Math.PI * 2); ctx.fill(); });
+    limes.forEach(l => { if (!l.alive) return; ctx.fillStyle = '#65a30d'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc((l.x + 0.5) * S, (l.y + 0.5) * S, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+    tiles.forEach(t => { if (!t.alive) return; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#0038A8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(t.x * S + 3, t.y * S + 3, S - 6, S - 6, 8); ctx.fill(); ctx.stroke(); });
+    hens.forEach(drawHen); drawMe();
+    if (g.calm && !g.locked) { ctx.fillStyle = 'rgba(15,23,42,.08)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  }
+  function loop(now) {
+    const dt = Math.min(3, (now - last) / 16.67); last = now;
+    if (!g.locked) {
+      move(me, 0.085, dt);
+      const calmHens = g.calm || now - started < 1500;
+      if (!calmHens) hens.forEach(h => { if (atCenter(h) && !open(h, h.dir)) h.onCell(); move(h, power > 0 ? 0.035 : 0.05, dt); });
+      if (power > 0) power -= dt / 60;
+      if (me.safe > 0) me.safe -= dt / 60;
+      hens.forEach(h => {
+        if (Math.hypot(h.x - me.x, h.y - me.y) > 0.6) return;
+        if (power > 0) { h.x = h.home[0]; h.y = h.home[1]; h.dir = 'up'; tone([500, 900], 0.06); }
+        else if (me.safe <= 0 && !calmHens) { tone([200, 120], 0.15, 'square', 0.1); banner('The chickens caught you! Back to the start.', 'broken'); back(); }
+      });
+    }
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  const key = e => {
+    if (e.target.tagName === 'INPUT') return;
+    const d = {ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right'}[e.key];
+    if (!d) return;
+    e.preventDefault(); e.stopImmediatePropagation(); want(d);
+  };
+  window.addEventListener('keydown', key, true);
+  document.querySelectorAll('.pad4 [data-k]').forEach(b => b.onclick = () => want(b.dataset.k));
+  let sx = 0, sy = 0;
+  cv.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+  cv.addEventListener('pointerup', e => {
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+    want(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  });
   raf = requestAnimationFrame(loop);
   activeGame = {stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', key, true); }};
 }

@@ -55,7 +55,8 @@ class Beat(Strict):
     example: str  # lesson: a real-life situation where it is used (else "")
     steps: List[str]  # lesson: a worked example, one step per item (else [])
     simpler: str  # lesson: the same idea explained even more simply, for a student who did not get it (else "")
-    question_type: Literal["multiple_choice", "true_false", "fill_blank", "number", "number_line", "none"]
+    question_type: Literal["multiple_choice", "true_false", "fill_blank", "number", "number_line", "money", "build",
+                           "angle", "area_shape", "perimeter_shape", "none"]
     question: str
     choices: List[str]
     answer: str
@@ -72,7 +73,8 @@ class Chapter(Strict):
     title: str
     objective: str
     image_query: str  # 2-4 word search for a real photo of what this chapter teaches
-    game_type: Literal["story_quest", "platform_run", "meteor_blaster"]
+    game_type: Literal["story_quest", "platform_run", "meteor_blaster", "maze_chase", "jeepney_rush", "tindahan",
+                       "manipulatives", "anggulo", "number_jump", "geoboard"]
     beats: List[Beat]
     recap: List[str]  # "What you learned" - 2-4 short sentences
     quiz: List[Challenge] = []  # chapter quiz after the lessons (exactly the requested number, or [])
@@ -275,10 +277,36 @@ Game types (set chapter.game_type; use only the styles the teacher picked, and v
   answer. All its question beats are multiple_choice with 3-4 SHORT choices (a number or tiny expression).
 - "meteor_blaster": answers fall from the sky as meteors and the student zaps the right one. All its
   question beats are multiple_choice with 4 SHORT choices.
-If the teacher did not pick styles, use all three.
+- "maze_chase": the student moves a carabao through a barangay maze, dodging chickens, and eats the tile
+  with the right answer. All its question beats are multiple_choice with 3-4 SHORT choices.
+- "jeepney_rush": the student steers a jeepney into the lane whose sign has the right answer. All its
+  question beats are multiple_choice with 3-4 SHORT choices.
+- "tindahan" (sari-sari store, best for Grades 1-4): customers buy things and the student pays or gives
+  change by tapping peso coins and bills. All its question beats are question_type "money": a store word
+  problem (total cost, change, how much more) whose answer is a whole number of pesos from 1 to 1000,
+  written as a plain number like "35". Use only for money, addition, subtraction or simple multiplication.
+- "manipulatives": the student builds the answer with objects. All its question beats are question_type
+  "build". The answer is EITHER a whole number from 0 to 999 (built with walis tingting: single sticks,
+  bundles of ten and rafts of a hundred; good for place value and adding or subtracting with regrouping)
+  OR a fraction "a/b" with b from 2 to 12 (the student cuts a bibingka into b equal parts and colors a).
+- "anggulo": the student turns a ray on a protractor to make an angle. All its question beats are
+  question_type "angle"; the answer is a whole number of degrees from 1 to 360, like "135". Use for
+  angles, angle pairs (complementary, supplementary), angles in a triangle, clock angles, central angles and arcs.
+- "number_jump" (Lukso sa Number Line): a frog jumps to the point the student taps on a number line. All its
+  question beats are question_type "number_line" (set line_min, line_max and line_step). Use for fractions,
+  decimals, negative numbers, rounding and estimating.
+- "geoboard" (Bakod): the student stretches a band around pegs (1 unit apart) to build a shape. Its
+  question beats are question_type "area_shape" (answer = the area in square units) or "perimeter_shape"
+  (answer = the perimeter in units), a whole number (area may end in .5). The question names the shape to
+  build, e.g. "Build a rectangle with an area of 12 square units." Keep answers up to 40.
+- Use a special game type only when it fits the lesson (tindahan: money and adding/subtracting; anggulo:
+  angles and circles; geoboard: area and perimeter; manipulatives: place value, whole-number operations
+  or fractions; number_jump: fractions, decimals, integers). If a picked type does not fit, use
+  story_quest or one of the other picked types instead.
+If the teacher did not pick styles, use story_quest, platform_run and meteor_blaster.
 
 Question types:
-- multiple_choice: exactly 4 choices (3 or 4 in platform_run); the answer is copied exactly from the choices.
+- multiple_choice: exactly 4 choices (3 or 4 in platform_run, maze_chase and jeepney_rush; keep them short there); the answer is copied exactly from the choices.
   Wrong choices come from real mistakes (wrong operation, forgot to carry, added denominators...).
 - true_false: choices are exactly ["True", "False"].
 - number: the student types a number. answer is a plain number with no LaTeX, units or words:
@@ -287,6 +315,8 @@ Question types:
   (tick spacing, e.g. 0.25 for quarters); the answer is a plain number that lands on a tick.
   Use it for fractions, decimals, negative numbers, rounding and estimating. choices is [].
 - fill_blank: the question contains "____"; choices is []; the answer is one short word.
+- money, build, angle, area_shape, perimeter_shape: only in the game types described above (tindahan,
+  manipulatives, anggulo, geoboard). choices is []; the answer follows the rules given there.
 Use number and number_line often in story_quest chapters, since they need real working out.
 
 How to write math (very important):
@@ -301,7 +331,8 @@ How to write math (very important):
   (e.g. "D = b^2 - 4ac"); if the idea is a rule in words, write it in text and leave formula empty.
 - Chapter titles do not start with "Chapter 1:" (the game adds the chapter number itself).
 - Money uses the word or code (e.g. "50 pesos", "PHP 50"), never a dollar sign.
-- The answer field of number, number_line and fill_blank questions is plain text with no LaTeX.
+- The answer field of number, number_line, fill_blank, money, build, angle, area_shape and perimeter_shape
+  questions is plain text with no LaTeX.
 
 Teaching for learners who are behind (very important; many students have learning gaps):
 - Write so a student who reads two grade levels below the stated grade can follow. Short sentences
@@ -392,6 +423,9 @@ def _validate_game(text: str) -> dict:
         for b in ch["beats"]:
             if b["kind"] == "question" and b["time_limit"]:
                 b["time_limit"] = max(30, min(360, int(b["time_limit"])))
+            if b["question_type"] in ("money", "build", "angle", "area_shape", "perimeter_shape"):
+                # "35 pesos", "PHP 35", "135°" -> "35", "135" so the hands-on tools can check them
+                b["answer"] = re.sub(r"[^\d./]", "", b["answer"].replace(",", "")).strip(".") or b["answer"]
             if b["question_type"] in ("multiple_choice", "true_false") and b["answer"] not in b["choices"]:
                 raise ValueError(f'Question "{b["question"][:60]}": the answer must be copied exactly from its choices.')
     groups = [("Boss question", game["boss"]["challenges"]), ("Final quiz question", game["final_quiz"])]
