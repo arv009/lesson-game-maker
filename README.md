@@ -75,7 +75,8 @@ Philippines where the student is the hero and a guide character teaches them one
 - A field journal review, a boss battle, the story's ending and the big ideas with formulas.
 - **Offline play**: "Download for offline play" saves the whole game as one HTML file (story,
   arcade games, formulas and photos included). Share it by USB, Bluetooth, Messenger or SHAREit;
-  students open it in a browser and play with no internet. Scores are kept on each device.
+  students open it in a browser and play with no internet. Scores are kept on each device until
+  the student uploads their results file (see "Offline scores count too").
 
 - **Real photos** from Wikipedia / Wikimedia Commons (free licenses, credited on screen)
 - **Scoring**: points, speed bonus, streak combos, perfect-level bonus, matching time bonus,
