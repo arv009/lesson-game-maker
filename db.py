@@ -29,8 +29,11 @@ def engine():
     global _engine
     if _engine is None:
         url = os.environ.get("DATABASE_URL", "").strip()
-        if url.startswith("postgres://"):
-            url = "postgresql://" + url[len("postgres://"):]
+        # Use the psycopg (version 3) driver for Postgres links, whatever form they come in.
+        for prefix in ("postgres://", "postgresql://", "postgresql+psycopg2://"):
+            if url.startswith(prefix):
+                url = "postgresql+psycopg://" + url[len(prefix):]
+                break
         if not url:
             (BASE / "data").mkdir(exist_ok=True)
             url = f"sqlite:///{BASE / 'data' / 'lesson_games.db'}"
