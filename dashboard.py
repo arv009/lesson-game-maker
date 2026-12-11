@@ -65,6 +65,10 @@ def load(teacher_id: str, game_id: str | None = None, section: str | None = None
     if game_id:
         roster, attempts, answers, progress, quizzes = (d[d.game_id == game_id]
                                                         for d in (roster, attempts, answers, progress, quizzes))
+    gone = db.dropped_ids(teacher_id)  # dropped students are hidden from the dashboard
+    if gone:
+        roster, attempts, answers, progress, quizzes, members = (d[~d.student_id.isin(gone)] for d in
+                                                                 (roster, attempts, answers, progress, quizzes, members))
     if section:
         keep = (lambda d: ~d.student_id.isin(members.student_id)) if section == NO_SECTION else \
             (lambda d: d.student_id.isin(members[members.section_id == section].student_id))

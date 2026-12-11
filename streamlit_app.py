@@ -340,29 +340,69 @@ def sections_page(teacher_id: str) -> None:
                     st.rerun()
 
     students = db.teacher_students(teacher_id)
-    st.subheader("Students and their sections")
+    st.subheader("Students")
     if not students:
         st.info("No students yet. Students show here after they join one of your games or sections.")
         return
-    if not sections:
-        st.caption("Add a section first, then choose a section for each student here.")
-        return
     none = "No section"
     by_name = {s["name"]: s["id"] for s in sections}
-    table = pd.DataFrame([{"Student": r["name"], "Username": r["username"], "Section": r["section"] or none}
-                          for r in students])
-    st.caption("Change a student's section in the Section column, then click Save. Each student has one section.")
+    table = pd.DataFrame([{"Student": r["name"], "Username": r["username"], "Section": r["section"] or none,
+                           "Dropped": r["dropped"]} for r in students])
+    if not sections:
+        table = table.drop(columns="Section")
+    st.caption(("Change a student's section in the Section column (one section each). " if sections else
+                "Add a section above to sort students into classes. ") +
+               "Tick **Dropped** for a student who left your class: they are hidden from your dashboard and data. "
+               "Nothing is deleted, so you can untick it later. Then click Save.")
     edited = st.data_editor(table, hide_index=True, width="stretch", key="sec_editor", disabled=["Student", "Username"],
-                            column_config={"Section": st.column_config.SelectboxColumn(
-                                options=[*by_name, none], required=True)})
-    changed = [(r, new) for r, new in zip(students, edited["Section"]) if new != (r["section"] or none)]
-    if st.button(f"Save ({len(changed)} change{'s' if len(changed) != 1 else ''})", type="primary",
-                 disabled=not changed):
-        for r, new in changed:
+                            column_config={"Section": st.column_config.SelectboxColumn(options=[*by_name, none], required=True),
+                                           "Dropped": st.column_config.CheckboxColumn(width="small")})
+    moved = [(r, new) for r, new in zip(students, edited["Section"]) if new != (r["section"] or none)] \
+        if sections else []
+    drops = [(r, bool(v)) for r, v in zip(students, edited["Dropped"]) if bool(v) != r["dropped"]]
+    n = len(moved) + len(drops)
+    if st.button(f"Save ({n} change{'s' if n != 1 else ''})", type="primary", disabled=not n):
+        for r, new in moved:
             db.set_section(teacher_id, r["student_id"], by_name.get(new))
+        for r, v in drops:
+            db.set_dropped(teacher_id, r["student_id"], v)
         st.session_state.pop("sec_editor", None)
-        st.toast("Sections saved")
+        st.toast("Saved")
         st.rerun()
+    gone = [r["name"] for r in students if r["dropped"]]
+    if gone:
+        st.caption(f"Dropped ({len(gone)}): " + ", ".join(gone))
+
+
+def delete_account_box(user: dict) -> None:
+    """Delete my account, with safeguards: a warning, the username typed, the password, and a tick box."""
+    st.divider()
+    with st.expander("Delete my account"):
+        if user["role"] == "teacher":
+            games = db.teacher_games(user["id"])
+            st.error(f"This deletes your account **and your {len(games)} game{'s' if len(games) != 1 else ''}**, "
+                     "their codes, every student score in them, and your sections. Your students keep their own "
+                     "accounts. **This cannot be undone.** Download your data from the Class dashboard first "
+                     "if you want to keep it.")
+        else:
+            st.error("This deletes your account, your hero, XP, trophies, scores and saved progress. "
+                     "**This cannot be undone.**")
+        with st.form("delete_account", clear_on_submit=True):
+            typed = st.text_input(f"Type your username ({user['username']}) to confirm")
+            pw = st.text_input("Your password", type="password")
+            sure = st.checkbox("I understand that my account will be deleted forever.")
+            if st.form_submit_button("Delete my account forever"):
+                if typed.strip().lower() != user["username"]:
+                    st.error("The username does not match. Your account was not deleted.")
+                elif not sure:
+                    st.error("Tick the box to confirm. Your account was not deleted.")
+                elif not db.login(user["username"], pw):
+                    st.error("Wrong password. Your account was not deleted.")
+                else:
+                    db.delete_account(user["id"])
+                    logout()
+                    st.session_state.account_deleted = True
+                    st.rerun()
 
 
 SUGGESTED = ["Who needs help the most, and with what?",
@@ -433,6 +473,8 @@ user = st.session_state.get("user")
 # ================================================================ sign in
 if not user:
     hero("Learn math through Filipino story games. Teachers make games, students play and climb the leaderboard.")
+    if st.session_state.pop("account_deleted", False):
+        st.success("Your account has been deleted.")
     who = st.radio("I am a", ["Student", "Teacher"], horizontal=True, key="who")
     role = who.lower()
     left, right = st.columns(2)
@@ -636,6 +678,7 @@ if user["role"] == "teacher":
 
     elif st.session_state.t_view == "profile":
         profile_page(user, None)
+        delete_account_box(user)
 
     elif st.session_state.t_view == "sections":
         sections_page(user["id"])
@@ -750,6 +793,7 @@ else:
         my_section_box(user)
         st.divider()
         profile_page(user, db.level_info(db.xp_of(me))["level"])
+        delete_account_box(user)
     elif not joined_games:
         st.info("You have no games yet. Click Join a game and type the code from your teacher.")
 

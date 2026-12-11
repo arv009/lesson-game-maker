@@ -94,6 +94,9 @@ def _create_tables() -> None:
         c.execute(text("""CREATE TABLE IF NOT EXISTS section_members (
             teacher_id TEXT NOT NULL, student_id TEXT NOT NULL, section_id TEXT NOT NULL, added BIGINT NOT NULL,
             PRIMARY KEY (teacher_id, student_id))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS dropped (
+            teacher_id TEXT NOT NULL, student_id TEXT NOT NULL, dropped BIGINT NOT NULL,
+            PRIMARY KEY (teacher_id, student_id))"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
             student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
             PRIMARY KEY (student_id, game_id))"""))
@@ -130,6 +133,22 @@ def create_user(username: str, name: str, password: str, role: str) -> dict:
     _run("INSERT INTO users (id, username, name, role, pw_hash, created) VALUES (:id, :u, :n, :r, :p, :t)",
          id=user["id"], u=username, n=user["name"], r=role, p=_hash(password), t=int(time.time()))
     return user
+
+
+def delete_account(user_id: str) -> None:
+    """Deletes a user for good. A teacher's games (with every score in them) and sections go too;
+    a student's scores, answers and progress go too."""
+    rows = _rows("SELECT role FROM users WHERE id = :id", id=user_id)
+    if not rows:
+        return
+    if rows[0]["role"] == "teacher":
+        for g in _rows("SELECT id FROM games WHERE teacher_id = :t", t=user_id):
+            delete_game(g["id"])
+        for table in ("section_members", "sections", "dropped"):
+            _run(f"DELETE FROM {table} WHERE teacher_id = :id", id=user_id)
+    for table in ("progress", "quiz_results", "answers", "attempts", "joins", "section_members", "dropped"):
+        _run(f"DELETE FROM {table} WHERE student_id = :id", id=user_id)
+    _run("DELETE FROM users WHERE id = :id", id=user_id)
 
 
 def login(username: str, password: str) -> dict | None:
@@ -355,10 +374,25 @@ def teacher_students(teacher_id: str) -> list[dict]:
                OR u.id IN (SELECT student_id FROM section_members WHERE teacher_id = :t)
             ORDER BY u.name""", t=teacher_id)
     sec = {m["student_id"]: m for m in teacher_members(teacher_id)}
+    gone = dropped_ids(teacher_id)
     for r in rows:
+        r["dropped"] = r["student_id"] in gone
         r["section_id"] = sec.get(r["student_id"], {}).get("section_id")
         r["section"] = sec.get(r["student_id"], {}).get("section", "")
     return rows
+
+
+# ------------------------------------------------------------------ dropped students
+def set_dropped(teacher_id: str, student_id: str, dropped: bool) -> None:
+    """Dropped students are hidden from this teacher's dashboard. Nothing is deleted; it can be undone."""
+    _run("DELETE FROM dropped WHERE teacher_id = :t AND student_id = :s", t=teacher_id, s=student_id)
+    if dropped:
+        _run("INSERT INTO dropped (teacher_id, student_id, dropped) VALUES (:t, :s, :now)",
+             t=teacher_id, s=student_id, now=int(time.time()))
+
+
+def dropped_ids(teacher_id: str) -> set[str]:
+    return {r["student_id"] for r in _rows("SELECT student_id FROM dropped WHERE teacher_id = :t", t=teacher_id)}
 
 
 def student_sections(student_id: str) -> list[dict]:
@@ -476,7 +510,8 @@ def student_attempts(student_id: str) -> list[dict]:
 def game_results(game_id: str) -> list[dict]:
     """Per-student summary for the teacher: plays, best score, average accuracy."""
     rows = _rows("SELECT a.*, u.name, u.username FROM attempts a JOIN users u ON u.id = a.student_id "
-                 "WHERE a.game_id = :g ORDER BY a.created", g=game_id)
+                 "WHERE a.game_id = :g AND a.student_id NOT IN (SELECT d.student_id FROM dropped d "
+                 "JOIN games g ON g.teacher_id = d.teacher_id WHERE g.id = :g) ORDER BY a.created", g=game_id)
     by: dict[str, dict] = {}
     for r in rows:
         s = by.setdefault(r["student_id"], {"Student": r["name"], "Username": r["username"], "Plays": 0,
@@ -492,7 +527,8 @@ def game_results(game_id: str) -> list[dict]:
         s["Last played"] = datetime.fromtimestamp(s["Last played"], PH).strftime("%b %d, %I:%M %p")
         del s["Correct"], s["Answered"]
         out.append(s)
-    joined = _rows("SELECT COUNT(*) AS n FROM joins WHERE game_id = :g", g=game_id)[0]["n"]
+    joined = _rows("SELECT COUNT(*) AS n FROM joins WHERE game_id = :g AND student_id NOT IN (SELECT d.student_id "
+                   "FROM dropped d JOIN games g ON g.teacher_id = d.teacher_id WHERE g.id = :g)", g=game_id)[0]["n"]
     return sorted(out, key=lambda s: -s["Best score"]), int(joined)
 
 

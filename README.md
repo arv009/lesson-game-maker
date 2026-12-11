@@ -33,6 +33,11 @@ Philippines where the student is the hero and a guide character teaches them one
   on track, doing great, not started), first-try accuracy, plays, hints, where they stopped and progress over time; chapter and final quiz results (pass rates, tries, who has not passed); which skills
   the class finds hardest; the hardest questions with the most common wrong answers; a page for each student;
   and CSV downloads for Excel or Google Sheets.
+- **Dropped students**: in **My sections**, teachers tick Dropped for a student who left the class. The
+  student is hidden from the dashboard, game results and downloads. Nothing is deleted, so it can be undone.
+- **Delete my account**: teachers and students can delete their own account from their profile page. To
+  prevent accidents they must type their username, enter their password and tick a confirmation box.
+  Deleting a teacher account also deletes that teacher's games, their scores and sections.
 - **Lesson files and links**: in Make a game, teachers can type notes, upload their slides, lesson plan,
   module or worksheet (PowerPoint .pptx, Word .docx, PDF or text), and paste links to web pages or shared
   Google Docs / Slides. The game is built from what is in them. Old .ppt/.doc files must be saved as
