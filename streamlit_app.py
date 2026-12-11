@@ -9,6 +9,7 @@ import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import anthropic
@@ -54,6 +55,8 @@ def game_page(game_id: str, game: dict) -> str:
     data = json.dumps(game, ensure_ascii=False).replace("</", "<\\/")
     title = html.escape(game.get("title", "Lesson game"))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <style>{css} body.game {{ min-height: 100%; }}</style></head>
 <body class="game">
 <header class="hud">
@@ -70,7 +73,16 @@ def game_page(game_id: str, game: dict) -> str:
 </body></html>"""
 
 
+def tex(text) -> str:
+    """Turn \\( x \\) math into $x$, which Streamlit markdown draws as a formula."""
+    return re.sub(r"\\\((.+?)\\\)", lambda m: "$" + m.group(1).strip() + "$", str(text))
+
+
 def answer_key_md(g: dict) -> str:
+    return tex(_answer_key_md(g))
+
+
+def _answer_key_md(g: dict) -> str:
     def qs(items):
         return "\n".join(f"{i}. **{c['question']}**  \n   Answer: `{c['answer']}`. {c['explanation']}"
                          for i, c in enumerate(items, 1))
@@ -79,8 +91,9 @@ def answer_key_md(g: dict) -> str:
     if g.get("guide"):
         parts.append(f"**Guide character:** {g['guide']['name']}, {g['guide']['role']}")
     for n, ch in enumerate(g.get("chapters", []), 1):
-        taught = "; ".join(b["key_term"] or b["text"] for b in ch["beats"] if b["kind"] == "lesson")
-        parts += [f"#### Chapter {n}: {ch['title']}", f"*{ch['objective']}*  \n**Taught:** {taught}",
+        taught = "; ".join((b["key_term"] or b["text"]) + (f" (\\( {b['formula']} \\))" if b.get("formula") else "")
+                           for b in ch["beats"] if b["kind"] == "lesson")
+        parts += [f"#### Chapter {n}: {ch['title']}", f"*{ch['objective']}*" + (f" | Game: {ch['game_type'].replace('_', ' ')}" if ch.get("game_type") else "") + f"  \n**Taught:** {taught}",
                   qs([b for b in ch["beats"] if b["kind"] == "question"]), "**Recap:** " + " ".join(ch["recap"])]
     for n, lvl in enumerate(g.get("levels", []), 1):  # games made before the story format
         parts += [f"#### Level {n}: {lvl['name']}", qs(lvl["challenges"])]
@@ -91,6 +104,29 @@ def answer_key_md(g: dict) -> str:
     if g.get("sources"):
         parts += ["#### Sources", "\n".join(f"- [{s['title']}]({s['url']})" for s in g["sources"])]
     return "\n\n".join(parts)
+
+
+def build_with_progress(info: dict) -> dict:
+    """Builds the game in the background while a percentage bar keeps moving."""
+    live = {"pct": 0.0, "msg": "Getting started", "aim": 5.0}
+
+    def report(pct, msg, aim=None):
+        live.update(pct=float(pct), msg=msg, aim=float(aim if aim is not None else pct))
+
+    bar = st.progress(0, text="0% - Getting started")
+    st.caption("This usually takes 1 to 3 minutes. Keep this tab open.")
+    shown = 0.0
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        job = pool.submit(build_game, info, report)
+        while not job.done():
+            shown = max(shown, live["pct"])
+            if shown < live["aim"]:
+                shown += (live["aim"] - shown) * 0.03  # keep creeping toward the step's goal
+            bar.progress(min(99, int(shown)), text=f"{min(99, int(shown))}% - {live['msg']}")
+            time.sleep(0.4)
+        game = job.result()  # re-raises any error from the build
+    bar.progress(100, text="100% - Your game is ready")
+    return game
 
 
 # ---------------------------------------------------------------- page
@@ -104,7 +140,7 @@ div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(13
 div[role="radiogroup"] label:has(input:checked) p { color: #fff !important; }
 div[role="radiogroup"] label > div:first-child { display: none; }
 </style><div class="lgm-hero"><h1>Lesson Game Maker</h1>
-<p>Tell me about your lesson. I'll research it and turn it into a game.</p></div>""", unsafe_allow_html=True)
+<p>Tell me about your math lesson. I'll research it and turn it into a game.</p></div>""", unsafe_allow_html=True)
 
 if "made" not in st.session_state:
     st.session_state.made = {}  # games made in this browser session (backup if the disk is reset)
@@ -143,11 +179,11 @@ if st.session_state.view == "make" and new and new["id"] in ids:
 if st.session_state.view == "make":
     with st.form("intake"):
         st.subheader("1. The lesson")
-        topic = st.text_input("What is the lesson about? *", placeholder="e.g. Photosynthesis, Fractions, The Philippine Revolution")
-        subject = st.text_input("What subject is it?", placeholder="e.g. Science, Math, Araling Panlipunan, English")
+        topic = st.text_input("What math lesson is it? *", placeholder="e.g. Adding fractions with unlike denominators, Area of rectangles, Integers")
         objectives = st.text_area("What should students be able to do after the lesson?",
-                                  placeholder="e.g. Explain how plants make food; name the inputs and outputs of photosynthesis")
-        key_terms = st.text_input("Key words or concepts that must be in the game", placeholder="e.g. chlorophyll, glucose, stomata")
+                                  placeholder="e.g. Add and subtract fractions with unlike denominators; solve word problems with fractions")
+        key_terms = st.text_input("Key formulas, rules or words that must be in the game",
+                                  placeholder="e.g. least common denominator, A = l x w, equivalent fractions")
         lesson_notes = st.text_area("Your lesson notes or textbook text (optional, but makes the game match your class)", height=140)
         curriculum = st.text_input("Curriculum or standard (optional)", placeholder="e.g. DepEd MELC S6LT-IIa-b")
 
@@ -156,7 +192,7 @@ if st.session_state.view == "make":
         grade_level = c1.text_input("What grade level or age are your students? *", placeholder="e.g. Grade 6 (11-12 years old)")
         difficulty = c2.selectbox("How hard should the game be?", ["Mixed (easy to hard)", "Easy", "Medium", "Hard"])
         prior_knowledge = st.text_area("What do they already know, and where do they usually struggle?",
-                                       placeholder="e.g. They know plant parts. Many think plants get food from the soil.")
+                                       placeholder="e.g. They can add fractions with the same denominator. Many add the denominators too.")
         language = st.text_input("Language of the game", value="English")
 
         st.subheader("3. The game")
@@ -164,6 +200,13 @@ if st.session_state.view == "make":
         play_mode = c1.selectbox("How will students play?", ["Individual (each student on a device)",
                                                               "Teams (projected on the board)", "Whole class together (projected)"])
         num_teams = c2.number_input("How many teams? (Teams mode only)", 2, 6, 2)
+        game_styles = st.multiselect(
+            "Game types to use (one per chapter, mixed)",
+            ["Story quest", "Platform run", "Meteor blaster"],
+            default=["Story quest", "Platform run", "Meteor blaster"],
+            help="Story quest: story questions, typed answers and number lines. "
+                 "Platform run: run and jump into the door with the right answer. "
+                 "Meteor blaster: zap the falling meteor with the right answer.")
         theme = st.selectbox("Game theme / story setting", ["Space mission", "Jungle expedition", "Pirate treasure hunt",
                                                             "Superhero academy", "Fantasy kingdom quest", "Detective mystery", "Let the AI choose"])
         c1, c2, c3 = st.columns(3)
@@ -177,7 +220,9 @@ if st.session_state.view == "make":
         if not topic.strip() or not grade_level.strip():
             st.error("Please give the lesson topic and grade level.")
         else:
-            info = dict(topic=topic, subject=subject, objectives=objectives, key_terms=key_terms,
+            styles = {"Story quest": "story_quest", "Platform run": "platform_run", "Meteor blaster": "meteor_blaster"}
+            info = dict(topic=topic, subject="Mathematics", objectives=objectives,
+                        game_styles=", ".join(styles[x] for x in game_styles) or "story_quest, platform_run, meteor_blaster", key_terms=key_terms,
                         lesson_notes=lesson_notes, curriculum=curriculum, grade_level=grade_level,
                         difficulty=difficulty, prior_knowledge=prior_knowledge, language=language,
                         play_mode=play_mode, num_teams=int(num_teams),
@@ -185,8 +230,7 @@ if st.session_state.view == "make":
                         num_levels=int(num_levels), questions_per_level=int(questions_per_level),
                         duration=int(duration), do_research=do_research)
             try:
-                with st.status("Researching your lesson and building the game. This takes 1 to 3 minutes...", expanded=False):
-                    game = build_game(info)
+                game = build_with_progress(info)
             except anthropic.AuthenticationError:
                 st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
             except anthropic.RateLimitError:

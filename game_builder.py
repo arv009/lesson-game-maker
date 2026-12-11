@@ -1,4 +1,4 @@
-"""Turns a teacher's lesson details into a playable game using Claude.
+"""Turns a teacher's math lesson into a playable game using Claude.
 
 Step 1 - research: Claude searches the web for accurate, grade-appropriate
          facts, examples and common misconceptions about the lesson.
@@ -27,8 +27,11 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+QTYPES = Literal["multiple_choice", "true_false", "fill_blank", "number", "number_line"]
+
+
 class Challenge(Strict):
-    type: Literal["multiple_choice", "true_false", "fill_blank"]
+    type: Literal["multiple_choice", "true_false", "fill_blank", "number"]
     question: str
     choices: List[str]  # 4 options for multiple_choice, ["True","False"] for true_false, [] for fill_blank
     answer: str  # must exactly match one of the choices (or the word/phrase for fill_blank)
@@ -45,20 +48,26 @@ class Beat(Strict):
     speaker: str  # "Narrator", or the guide's name for lesson beats and question set-ups
     text: str  # story: what happens next; lesson: the guide teaches one idea; question: the story moment that leads to the question
     key_term: str  # lesson: the term being taught (else "")
-    example: str  # lesson: a concrete, relatable example (else "")
-    question_type: Literal["multiple_choice", "true_false", "fill_blank", "none"]
+    formula: str  # lesson: the rule or formula in LaTeX, e.g. "A = l \\times w" (else "")
+    example: str  # lesson: a real-life situation where it is used (else "")
+    steps: List[str]  # lesson: a worked example, one step per item (else [])
+    question_type: Literal["multiple_choice", "true_false", "fill_blank", "number", "number_line", "none"]
     question: str
     choices: List[str]
     answer: str
     hint: str
     explanation: str  # why the answer is right - the guide re-teaches with this if the student misses
     success_text: str  # question: how the story moves on when the student answers correctly
+    line_min: float  # number_line only: left end of the line (else 0)
+    line_max: float  # number_line only: right end (else 0)
+    line_step: float  # number_line only: distance between tick marks; the answer is on a tick (else 0)
 
 
 class Chapter(Strict):
     title: str
     objective: str
     image_query: str  # 2-4 word search for a real photo of what this chapter teaches
+    game_type: Literal["story_quest", "platform_run", "meteor_blaster"]
     beats: List[Beat]
     recap: List[str]  # "What you learned" - 2-4 short sentences
 
@@ -128,6 +137,7 @@ def describe_request(info: dict) -> str:
     labels = [
         ("topic", "Lesson topic"),
         ("subject", "Subject"),
+        ("game_styles", "Game styles the teacher wants (one per chapter, mix them)"),
         ("grade_level", "Grade level / age of students"),
         ("objectives", "Learning objectives (what students should be able to do)"),
         ("key_terms", "Key concepts / vocabulary that must be included"),
@@ -157,15 +167,16 @@ def research_lesson(info: dict) -> tuple[str, list[dict]]:
     """Returns (research_notes, sources) found with web search."""
     client = _client()
     prompt = (
-        "A teacher is turning a lesson into a classroom game. Research the lesson "
+        "A teacher is turning a mathematics lesson into a classroom game. Research the lesson "
         "so the game is accurate and pitched at the right level.\n\n"
         f"Teacher's brief:\n{describe_request(info)}\n\n"
         "Search the web, then write concise research notes (plain text, under 700 words) covering:\n"
-        "1. The core facts and concepts, explained at this grade level.\n"
-        "2. Correct definitions for the key vocabulary.\n"
-        "3. Relatable real-world examples for these students.\n"
-        "4. Common misconceptions students have about this topic.\n"
-        "5. One or two surprising fun facts.\n"
+        "1. The core concepts, rules and formulas, explained at this grade level.\n"
+        "2. Step-by-step methods students should use, with one worked example each.\n"
+        "3. Correct definitions for the key vocabulary.\n"
+        "4. Relatable real-world uses of this math for these students.\n"
+        "5. Common mistakes and misconceptions students make with this topic.\n"
+        "Write formulas in LaTeX inside \\( \\).\n"
         "If the teacher supplied lesson notes, treat them as the main source and use "
         "research only to confirm and enrich them. Flag anything in the notes that "
         "looks factually wrong."
@@ -208,55 +219,80 @@ def research_lesson(info: dict) -> tuple[str, list[dict]]:
 # --------------------------------------------------------------------------
 # Step 2: design the game
 # --------------------------------------------------------------------------
-GAME_DESIGNER_SYSTEM = """You are an expert teacher, storyteller and educational game designer.
-You turn lessons into story games that TEACH students as the story unfolds, then check
-that they understood. It should feel like an interactive storybook, not a quiz.
+GAME_DESIGNER_SYSTEM = r"""You are an expert mathematics teacher, storyteller and game designer.
+You turn math lessons into story games that TEACH students as the story unfolds, then check
+that they understood. It should feel like an adventure, not a worksheet.
 
 The student is the hero. A friendly guide character travels with them and teaches them.
 
 How every chapter works (one chapter per requested level):
-- Beat 1 is a "story" beat: the narrator sets the scene and the problem the hero must solve.
-- Then "lesson" beats: the guide teaches ONE idea per beat inside the story. Explain it simply,
-  give the key_term and a concrete example the students can picture from daily life.
-  The story gives the reason to learn it (to open the gate, fix the ship, save the village).
+- Beat 1 is a "story" beat: the narrator sets the scene and a problem the hero must solve with math.
+- Then "lesson" beats: the guide teaches ONE idea per beat. Explain it simply, give the key_term,
+  the formula or rule (if there is one), a real-life example, and a short worked example in steps.
 - Then a "question" beat about what was JUST taught: text is the story moment that needs the
-  knowledge ("The door will only open for someone who knows..."), then the question.
-  success_text continues the story when they get it right.
-- Keep alternating: story, lesson, lesson, question, story, lesson, question...
+  math ("The bridge needs exactly ... planks"), then the question. success_text continues the story.
+- Keep alternating: story, lesson, question, lesson, question, story...
 - Never ask about anything that was not taught earlier in the game.
-- Use exactly the requested number of question beats per chapter, with 1-2 lesson beats
-  before each question and a story beat every few beats to move the plot along.
+- Use exactly the requested number of question beats per chapter.
+- Most questions are real problems to solve (calculate, simplify, compare, find the missing value),
+  not vocabulary recall. Start easy and get harder within each chapter.
 - recap: 2-4 short sentences of what the chapter taught.
 
-Rules:
-- Every fact must be correct and match the research notes and the teacher's notes.
+Game types (set chapter.game_type; use only the styles the teacher picked, and vary them):
+- "story_quest": classic story questions. Any question type.
+- "platform_run": the hero runs and jumps through a level and must jump into the door with the right
+  answer. All its question beats are multiple_choice with 3-4 SHORT choices (a number or tiny expression).
+- "meteor_blaster": answers fall from the sky as meteors and the student zaps the right one. All its
+  question beats are multiple_choice with 4 SHORT choices.
+If the teacher did not pick styles, use all three.
+
+Question types:
+- multiple_choice: exactly 4 choices (3 or 4 in platform_run); the answer is copied exactly from the choices.
+  Wrong choices come from real mistakes (wrong operation, forgot to carry, added denominators...).
+- true_false: choices are exactly ["True", "False"].
+- number: the student types a number. answer is a plain number with no LaTeX, units or words:
+  "42", "-3", "0.75" or "3/4". choices is [].
+- number_line: the student places a point on a number line. Set line_min, line_max and line_step
+  (tick spacing, e.g. 0.25 for quarters); the answer is a plain number that lands on a tick.
+  Use it for fractions, decimals, negative numbers, rounding and estimating. choices is [].
+- fill_blank: the question contains "____"; choices is []; the answer is one short word.
+Use number and number_line often in story_quest chapters, since they need real working out.
+
+How to write math (very important):
+- Write every number expression, equation and formula as math, never in words. Put it in LaTeX
+  inside \( and \), e.g. \( \frac{3}{4} + \frac{1}{8} = \frac{7}{8} \), \( A = l \times w \),
+  \( x^2 + 3x \), \( 2.5 \times 4 \), \( 15\% \) of \( 80 \), \( \sqrt{49} = 7 \), \( -3 < 2 \).
+  Write "\( \frac{1}{2} \)" not "one half", "\( x^2 \)" not "x squared", "\( 3 \times 4 \)" not "3 times 4".
+- This applies to text, formula (the formula field is raw LaTeX with no \( \)), steps, questions,
+  choices, hints, explanations, recaps, matching terms and definitions, and boss challenges.
+- Money uses the word or code (e.g. "50 pesos", "PHP 50"), never a dollar sign.
+- The answer field of number, number_line and fill_blank questions is plain text with no LaTeX.
+
+Other rules:
+- Every fact and every answer must be mathematically correct. Work each problem out yourself
+  and check the answer before writing it.
 - Write for the stated grade level: short sentences, familiar words, warm and exciting tone.
   Each beat's text is 1-4 sentences. Use the guide's name as speaker on lesson beats.
-- Beats that are not questions use question_type "none", question "", choices [], answer "",
-  hint "", explanation "", success_text "". Story beats also use key_term "" and example "".
-- Question beats: key_term "" and example "".
-- multiple_choice: exactly 4 choices and the answer is copied exactly from the choices.
-- true_false: choices are exactly ["True", "False"]; the answer is "True" or "False".
-- fill_blank: the question contains "____"; choices is []; the answer is one short word or phrase.
-- Wrong choices reflect real misconceptions. Hints nudge without giving the answer.
-- explanation: the guide re-teaches the idea in 1-2 sentences, so a student who missed it learns it.
-- matching_round: 5-6 key term/definition pairs from the lessons (the hero's field journal).
-- boss: the villain of the story, faced at the climax. 4-5 mixed-review challenges on what was
-  taught (type multiple_choice, true_false or fill_blank). defeat_text tells how the hero wins.
-- story_ending: 2-4 sentences that wrap up the story and celebrate what the hero learned.
-- key_takeaways: 3-5 one-sentence big ideas from the whole lesson.
-- reflection_questions: 2-3 open questions for class discussion.
-- teacher_notes: how to run the game in the given class time and play mode, and what to discuss after.
+- Unused fields: question_type "none", "" for strings, [] for lists, 0 for line_min, line_max, line_step.
+  Story beats leave key_term, formula, example and steps empty. Question beats leave them empty too.
+- Hints nudge without giving the answer. explanation shows how to solve it in 1-3 short steps,
+  so a student who missed it learns the method.
+- matching_round: 5-6 pairs that match a term, formula or expression to its meaning or value
+  (e.g. "\( \frac{2}{4} \)" with "\( \frac{1}{2} \)", "Perimeter" with "distance around a shape").
+- boss: the villain, faced at the climax. 4-5 mixed-review challenges (multiple_choice, true_false,
+  fill_blank or number). defeat_text tells how the hero wins.
+- story_ending: 2-4 sentences that wrap up the story. key_takeaways: 3-5 big ideas, with formulas.
+- reflection_questions: 2-3 open questions about where this math is used in real life.
+- teacher_notes: how to run the game in the class time and play mode, and what to discuss after.
+- subject is "Mathematics".
 - Write all student-facing text in the requested language.
-- Never use emoji anywhere. Plain words only. Write so it sounds natural read aloud:
-  no symbols or abbreviations.
-- image_query fields are short searches (2-4 plain words) for a REAL photograph on Wikipedia of
-  the actual thing being taught (e.g. "leaf stomata microscope", "Andres Bonifacio",
-  "fraction pizza slices"). The cover shows the topic. The boss image_query is a real-world
-  thing that fits the villain (e.g. "smog city", "volcano eruption", "storm clouds")."""
+- Never use emoji anywhere.
+- image_query fields are short searches (2-4 plain words) for a REAL photograph on Wikipedia that
+  fits the math or the story (e.g. "pizza slices", "measuring tape", "abacus", "pyramid Giza",
+  "basketball court"). The boss image_query is a real thing that fits the villain."""
 
 
-def design_game(info: dict, research_notes: str, sources: list[dict]) -> dict:
+def design_game(info: dict, research_notes: str, sources: list[dict], progress=None) -> dict:
     client = _client()
     prompt = (
         f"Teacher's brief:\n{describe_request(info)}\n\n"
@@ -274,6 +310,15 @@ def design_game(info: dict, research_notes: str, sources: list[dict]) -> dict:
         },
         messages=[{"role": "user", "content": prompt}],
     ) as stream:
+        # Report progress from how much of the game has been written so far.
+        beats = int(info.get("num_levels") or 3) * (2 * int(info.get("questions_per_level") or 3) + 3)
+        expected = 6000 + beats * 650
+        written = 0
+        for text in stream.text_stream:
+            written += len(text)
+            if progress:
+                share = min(1.0, written / expected)
+                progress(40 + 50 * share, "Writing the story, lessons and math problems")
         message = stream.get_final_message()
 
     _check_refusal(message)
@@ -286,15 +331,25 @@ def design_game(info: dict, research_notes: str, sources: list[dict]) -> dict:
     return game
 
 
-def build_game(info: dict) -> dict:
-    """Full pipeline: research (optional) then design."""
+def build_game(info: dict, progress=None) -> dict:
+    """Full pipeline: research (optional) then design.
+
+    progress(percent, message, aim=None) is called along the way. `aim` is the percent this step
+    is working toward, so a progress bar can keep moving while it waits.
+    """
+    report = progress or (lambda *a, **k: None)
     notes, sources = ("", [])
+    info = {**info, "subject": "Mathematics"}
     if info.get("do_research", True):
+        report(5, "Researching the math lesson on the web", aim=35)
         notes, sources = research_lesson(info)
-    game = design_game(info, notes, sources)
+    report(38, "Planning the chapters and games", aim=45)
+    game = design_game(info, notes, sources, progress=lambda p, m: report(p, m, aim=min(92, p + 4)))
+    report(92, "Finding real photos for the game", aim=99)
     add_images(game)
     game["language"] = info.get("language") or "English"
     game["play_mode"] = info.get("play_mode", "Individual")
     game["num_teams"] = int(info.get("num_teams") or 2)
     game["research_notes"] = notes
+    report(100, "Your game is ready")
     return game

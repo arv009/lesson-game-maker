@@ -9,7 +9,7 @@
 <body class="intake">
 <header class="topbar">
   <div class="brand">Lesson Game Maker</div>
-  <div class="sub">Tell me about your lesson. I'll research it and turn it into a game.</div>
+  <div class="sub">Tell me about your math lesson. I'll research it and turn it into a game.</div>
 </header>
 
 <main class="wrap">
@@ -23,17 +23,14 @@
     <form id="intake" autocomplete="off">
       <!-- STEP 1 -->
       <div class="step" data-step="1">
-        <label>What is the lesson about? <span class="req">*</span>
-          <input name="topic" required placeholder="e.g. Photosynthesis, Fractions, The Philippine Revolution">
-        </label>
-        <label>What subject is it?
-          <input name="subject" placeholder="e.g. Science, Math, Araling Panlipunan, English">
+        <label>What math lesson is it? <span class="req">*</span>
+          <input name="topic" required placeholder="e.g. Adding fractions with unlike denominators, Area of rectangles, Integers">
         </label>
         <label>What should students be able to do after the lesson?
-          <textarea name="objectives" rows="3" placeholder="e.g. Explain how plants make food; name the inputs and outputs of photosynthesis"></textarea>
+          <textarea name="objectives" rows="3" placeholder="e.g. Add and subtract fractions with unlike denominators; solve word problems with fractions"></textarea>
         </label>
-        <label>Key words or concepts that must be in the game
-          <input name="key_terms" placeholder="e.g. chlorophyll, glucose, carbon dioxide, stomata">
+        <label>Key formulas, rules or words that must be in the game
+          <input name="key_terms" placeholder="e.g. least common denominator, A = l x w, equivalent fractions">
         </label>
         <label>Your lesson notes or textbook text <span class="opt">(optional, but makes the game match your class)</span>
           <textarea name="lesson_notes" rows="5" placeholder="Paste your lesson plan, slides text, or textbook section here."></textarea>
@@ -49,7 +46,7 @@
           <input name="grade_level" required placeholder="e.g. Grade 6 (11-12 years old)">
         </label>
         <label>What do they already know, and where do they usually struggle?
-          <textarea name="prior_knowledge" rows="3" placeholder="e.g. They know plant parts. Many think plants get food from the soil."></textarea>
+          <textarea name="prior_knowledge" rows="3" placeholder="e.g. They can add fractions with the same denominator. Many add the denominators too."></textarea>
         </label>
         <label>How hard should the game be?
           <select name="difficulty">
@@ -73,6 +70,11 @@
         <label id="teams_row" hidden>How many teams?
           <input name="num_teams" type="number" min="2" max="6" value="2">
         </label>
+        <fieldset class="styles"><legend>Game types to use (one per chapter, mixed)</legend>
+          <label class="check"><input type="checkbox" name="style" value="story_quest" checked> Story quest <span class="opt">story questions, typed answers, number lines</span></label>
+          <label class="check"><input type="checkbox" name="style" value="platform_run" checked> Platform run <span class="opt">run and jump into the door with the right answer</span></label>
+          <label class="check"><input type="checkbox" name="style" value="meteor_blaster" checked> Meteor blaster <span class="opt">zap the falling meteor with the right answer</span></label>
+        </fieldset>
         <label>Game theme / story setting
           <input name="theme" list="themes" placeholder="Pick or type your own">
           <datalist id="themes">
@@ -104,9 +106,10 @@
   </section>
 
   <section class="card loading" id="loading" hidden>
-    <div class="spinner"></div>
-    <h2 id="load_msg">Researching your lesson…</h2>
-    <p class="muted">This usually takes 1–3 minutes.</p>
+    <div class="make-pct" id="load_pct">0%</div>
+    <div class="make-bar"><div id="load_bar"></div></div>
+    <h2 id="load_msg">Getting started</h2>
+    <p class="muted">This usually takes 1 to 3 minutes. Keep this page open.</p>
   </section>
 
   {% if games %}
@@ -152,29 +155,46 @@ document.getElementById('back').onclick = () => show(cur - 1);
 document.getElementById('play_mode').onchange = e =>
   document.getElementById('teams_row').hidden = !e.target.value.startsWith('Teams');
 
-const msgs = ['Researching your lesson…', 'Checking facts and common misconceptions…',
-  'Writing the story…', 'Building levels and challenges…', 'Summoning the boss…', 'Almost ready…'];
-
 form.onsubmit = async e => {
   e.preventDefault();
   if (!stepValid(1) || !stepValid(2)) { show(stepValid(1) ? 2 : 1); return; }
   const data = Object.fromEntries(new FormData(form));
   data.do_research = form.do_research.checked;
+  data.subject = 'Mathematics';
+  data.game_styles = [...form.querySelectorAll('[name=style]:checked')].map(c => c.value).join(', ') || 'story_quest, platform_run, meteor_blaster';
+  delete data.style;
   document.getElementById('wizard').hidden = true;
   document.getElementById('loading').hidden = false;
-  let i = 0;
-  const timer = setInterval(() => {
-    i = Math.min(i + 1, msgs.length - 1);
-    document.getElementById('load_msg').textContent = msgs[i];
-  }, 18000);
+  let shown = 0, live = {pct: 0, aim: 5, msg: 'Getting started'};
+  const draw = () => {
+    shown = Math.max(shown, live.pct);
+    if (shown < live.aim) shown += (live.aim - shown) * 0.03; // keep moving while a step runs
+    const p = Math.min(99, Math.floor(shown));
+    document.getElementById('load_pct').textContent = p + '%';
+    document.getElementById('load_bar').style.width = p + '%';
+    document.getElementById('load_msg').textContent = live.msg;
+  };
+  const anim = setInterval(draw, 400);
   try {
     const res = await fetch('/api/generate', {method: 'POST',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
     const out = await res.json();
     if (!res.ok) throw new Error(out.error || 'Something went wrong.');
-    location.href = '/play/' + out.id;
+    while (true) {
+      await new Promise(r => setTimeout(r, 1500));
+      const r = await fetch('/api/progress/' + out.job);
+      live = await r.json();
+      if (!r.ok) throw new Error(live.error || 'Something went wrong.');
+      if (live.error) throw new Error(live.error);
+      if (live.done) break;
+    }
+    clearInterval(anim);
+    document.getElementById('load_pct').textContent = '100%';
+    document.getElementById('load_bar').style.width = '100%';
+    document.getElementById('load_msg').textContent = 'Your game is ready';
+    location.href = '/play/' + live.id;
   } catch (err) {
-    clearInterval(timer);
+    clearInterval(anim);
     document.getElementById('loading').hidden = true;
     document.getElementById('wizard').hidden = false;
     const el = document.getElementById('error');

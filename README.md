@@ -1,15 +1,22 @@
 # Lesson Game Maker
 
-Turn any lesson into an interactive story game that teaches. The teacher answers a few
+Turn any math lesson into an interactive story game that teaches. The teacher answers a few
 questions, Claude researches the topic on the web, and the app writes a story where the
-student is the hero and a guide character teaches them one idea at a time:
+student is the hero and a guide character teaches them one idea at a time.
 
-- **Chapters of story beats**: the narrator moves the plot, the guide teaches a new idea with
-  an everyday example (added to the hero's field journal), then the story asks a question about it.
-- **Learning, not just testing**: a wrong answer makes the guide re-teach the idea and the
-  student tries again for half points. Each chapter ends with a "What you learned" recap.
-- **Climax and ending**: a field journal review, a boss battle on everything learned,
-  the story's ending, and the big ideas from the lesson.
+- **Real math notation**: formulas, fractions and equations are drawn as real math (KaTeX),
+  never written out in words.
+- **Teach, then check**: each lesson shows the rule or formula, a real-life example and a
+  worked example in steps. A wrong answer makes the guide re-teach it, and the student tries
+  again for half points.
+- **Math game types** (one per chapter, picked by the teacher):
+  - *Story quest*: story questions with typed number answers (12, 0.5 and 1/2 all count) and
+    number lines where students place a point.
+  - *Platform run*: run and jump through a level, collect coins, hop over blobs, then jump up
+    and hit the block with the right answer.
+  - *Meteor blaster*: answers fall as meteors; zap the right one before it hits the city.
+- **Progress percentage** while the game is being made, so nobody is left staring at a spinner.
+- A field journal review, a boss battle, the story's ending and the big ideas with formulas.
 
 - **Real photos** from Wikipedia / Wikimedia Commons (free licenses, credited on screen)
 - **Narrator voice** that reads the story, lessons, questions and feedback using the most

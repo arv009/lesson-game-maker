@@ -30,7 +30,65 @@ function blankMatches(given, answer) {
   if (g === a) return true;
   return a.length > 4 && lev(g, a) <= 1; // forgive one typo
 }
+// Numbers: accept 0.75, 3/4, 1 1/2, -2, 1,000, 25% for the same value.
+function toNum(v) {
+  let s = String(v ?? '').replace(/\\\(|\\\)/g, '').replace(/\\d?frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+    .replace(/[\u2212\u2013]/g, '-').replace(/,/g, '').replace(/\s+/g, ' ').trim().replace(/%$/, '').trim();
+  let m = s.match(/^(-?)(\d+) (\d+)\/(\d+)$/);
+  if (m) return (m[1] ? -1 : 1) * (+m[2] + m[3] / m[4]);
+  s = s.replace(/ /g, '');
+  m = s.match(/^(-?\d*\.?\d+)\/(-?\d*\.?\d+)$/);
+  if (m) return +m[2] === 0 ? NaN : m[1] / m[2];
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? +s : NaN;
+}
+function numMatches(given, answer) {
+  const g = toNum(given), a = toNum(answer);
+  if (Number.isNaN(g) || Number.isNaN(a)) return blankMatches(given, answer);
+  return Math.abs(g - a) <= (Number.isInteger(a) ? 1e-9 : Math.max(0.005, Math.abs(a) * 1e-6));
+}
 const team = () => state.teams[state.turn];
+
+// ---------- math display: \( ... \) and \[ ... \] become real formulas (KaTeX) ----------
+const MATH_RE = /\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+function plainMath(t) { // used only if the formula library could not load
+  return t.replace(/\\d?frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)').replace(/\\times/g, '\u00d7').replace(/\\div/g, '\u00f7')
+    .replace(/\\cdot/g, '\u00b7').replace(/\\sqrt\{([^}]*)\}/g, '\u221a($1)').replace(/\\leq?/g, '\u2264').replace(/\\geq?/g, '\u2265')
+    .replace(/\\neq/g, '\u2260').replace(/\\pi/g, '\u03c0').replace(/\^2/g, '\u00b2').replace(/\^3/g, '\u00b3')
+    .replace(/\\%/g, '%').replace(/\\[a-z]+/gi, '').replace(/[{}]/g, '');
+}
+function mathify(root) {
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
+    /\\[(\[]/.test(n.nodeValue) && !n.parentElement.closest('.katex, script, style, textarea')
+      ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT});
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const n of nodes) {
+    const t = n.nodeValue, frag = document.createDocumentFragment();
+    let last = 0;
+    t.replace(MATH_RE, (m, inline, display, i) => {
+      frag.append(t.slice(last, i));
+      const span = document.createElement('span');
+      const tex = inline ?? display;
+      if (window.katex) {
+        try { katex.render(display != null ? tex : '\\displaystyle ' + tex, span, {throwOnError: false, displayMode: display != null}); }
+        catch (_) { span.textContent = plainMath(tex); }
+      } else span.textContent = plainMath(tex);
+      frag.append(span);
+      last = i + m.length;
+    });
+    frag.append(t.slice(last));
+    n.replaceWith(frag);
+  }
+}
+let mathQueued = false;
+new MutationObserver(() => {
+  if (mathQueued || !(window.katex || mathGaveUp)) return;
+  mathQueued = true;
+  requestAnimationFrame(() => { mathQueued = false; mathify(document.body); });
+}).observe(document.body, {childList: true, subtree: true, characterData: true});
+let mathGaveUp = false;
+window.addEventListener('load', () => { mathGaveUp = !window.katex; mathify(document.body); });
 
 // ---------- narrator (most human-sounding voice on this device) ----------
 const Narrator = {
@@ -160,6 +218,7 @@ function advance() {
   document.getElementById('progress').style.width = Math.min(100, 100 * state.step / state.totalSteps) + '%';
 }
 function screen(html, cls = '') {
+  if (typeof stopActiveGame === 'function') stopActiveGame();
   stage.innerHTML = `<div class="panel pop ${cls}">${html}
 </div>`;
   (stage.querySelector('.replay') || {}).onclick = () => Narrator.on && Narrator.say(lastLine.text, lastLine.opts);
@@ -190,6 +249,11 @@ function toChapters(game) {
   }));
 }
 const CHAPTERS = toChapters(G);
+const GAME_TYPES = {
+  story_quest: ['Story quest', 'Learn from your guide, then solve problems to move the story forward.'],
+  platform_run: ['Platform run', 'Learn first, then run, jump and hit the block with the right answer.'],
+  meteor_blaster: ['Meteor blaster', 'Learn first, then zap the falling meteor with the right answer.'],
+};
 const GUIDE = G.guide || {name: 'Your guide', role: 'a friendly teacher', greeting: ''};
 const journal = []; // key terms the hero has learned
 
@@ -202,7 +266,8 @@ function avatar(speaker) {
 }
 function toQuestion(b) {
   return {type: b.question_type || b.type, question: b.question, choices: b.choices || [], answer: b.answer,
-    hint: b.hint, explanation: b.explanation, success_text: b.success_text || '', setup: b.text, speaker: b.speaker};
+    hint: b.hint, explanation: b.explanation, success_text: b.success_text || '', setup: b.text, speaker: b.speaker,
+    line_min: b.line_min, line_max: b.line_max, line_step: b.line_step};
 }
 
 // ---------- flow ----------
@@ -249,6 +314,7 @@ function showChapter(ci) {
       <div class="level-tag">Chapter ${ci + 1} of ${CHAPTERS.length}</div>
       <h2 class="level-name">${esc(C.title)}</h2>
       <p class="muted">In this chapter: ${esc(C.objective)}</p>
+      ${GAME_TYPES[C.game_type] ? `<div class="game-type"><b>${GAME_TYPES[C.game_type][0]}</b> ${GAME_TYPES[C.game_type][1]}</div>` : ''}
     </div>
     <button class="btn primary big" id="read">Start the chapter</button>`);
   narrate(`${ci === 0 ? G.story_intro + ' ' : ''}Chapter ${ci + 1}. ${C.title}.`);
@@ -265,7 +331,11 @@ function playBeat(ci, bi) {
 
   if (b.kind === 'question') {
     advance();
-    return askOne(toQuestion(b), {label: `Chapter ${ci + 1}`, levelIndex: ci, teach: true, header}, next);
+    const q = toQuestion(b), o = {label: `Chapter ${ci + 1}`, levelIndex: ci, teach: true, header, seed: ci * 31 + bi + 3};
+    const hasChoices = ['multiple_choice', 'true_false'].includes(q.type) && q.choices.length >= 2;
+    if (C.game_type === 'platform_run' && hasChoices) return platformQuestion(q, o, next);
+    if (C.game_type === 'meteor_blaster' && hasChoices) return meteorQuestion(q, o, next);
+    return askOne(q, o, next);
   }
   advance();
   if (b.kind === 'lesson') {
@@ -276,7 +346,9 @@ function playBeat(ci, bi) {
       <div class="lesson-beat pop">
         ${b.key_term ? `<div class="new-idea">New idea: <b>${esc(b.key_term)}</b></div>` : ''}
         <p class="beat-text">${esc(b.text)}</p>
-        ${b.example ? `<div class="example"><b>For example:</b> ${esc(b.example)}</div>` : ''}
+        ${b.formula ? `<div class="formula">${esc('\\[' + b.formula + '\\]')}</div>` : ''}
+        ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
+        ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
       </div>
       <button class="btn primary big" id="cont">Got it</button>`, 'lesson-screen');
     if (isNew) setTimeout(() => { banner(`Added to your journal: ${b.key_term}`, 'journal'); renderScores(); }, 300);
@@ -315,7 +387,10 @@ function askOne(q, opts, onDone) {
   const letters = 'ABCD';
   const shown = q.type === 'true_false' ? q.choices : shuffle(q.choices);
 
-  const answerUI = q.type === 'fill_blank'
+  const answerUI = q.type === 'number_line' ? numberLineUI(q)
+    : q.type === 'number'
+    ? `<form id="fill" class="fill"><input id="blank" inputmode="decimal" placeholder="Type a number, like 12, 0.5 or 3/4" autocomplete="off"><button class="btn primary">Check</button></form>`
+    : q.type === 'fill_blank'
     ? `<form id="fill" class="fill"><input id="blank" placeholder="Type your answer" autocomplete="off"><button class="btn primary">Check</button></form>`
     : `<div class="choices ${q.type === 'true_false' ? 'tf' : ''}">${
         shown.map((c, i) => `<button class="choice" data-c="${esc(c)}">${q.type === 'true_false' ? '' : `<span class="key">${letters[i]}</span>`}${esc(c)}</button>`).join('')
@@ -372,6 +447,7 @@ function askOne(q, opts, onDone) {
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.c === picked) { b.classList.add('wrong'); b.disabled = true; } });
       const blank = document.getElementById('blank');
       if (blank) { blank.classList.add('wrong'); blank.select(); }
+      document.getElementById('nlmark')?.classList.add('wrong');
       if (!hintUsed) showHint();
       fb.innerHTML = `<div class="feedback teach pop">${avatar(GUIDE.name)}
         <p><b>Not quite, but let's figure it out together.</b> ${esc(q.explanation)}</p>
@@ -416,6 +492,12 @@ function askOne(q, opts, onDone) {
     });
     const blank = document.getElementById('blank');
     if (blank) { blank.disabled = true; blank.classList.remove('wrong'); blank.classList.add(isRight ? 'right' : 'wrong'); }
+    if (q.type === 'number_line') {
+      document.getElementById('nl').classList.add('locked');
+      document.getElementById('nlcheck').disabled = true;
+      document.getElementById('nlmark').classList.toggle('right', isRight);
+      if (!isRight) showLineAnswer(q);
+    }
 
     const story = isRight && q.success_text ? `<p class="story-next">${esc(q.success_text)}</p>` : '';
     fb.innerHTML = `
@@ -442,15 +524,381 @@ function askOne(q, opts, onDone) {
 
   document.querySelectorAll('.choice').forEach(b =>
     b.onclick = () => finish(b.dataset.c === q.answer, b.dataset.c));
+  if (q.type === 'number_line')
+    wireNumberLine(q, v => finish(Math.abs(v - toNum(q.answer)) < lineSpec(q).step / 2 * 0.999, String(v)));
   const fill = document.getElementById('fill');
   if (fill) {
     document.getElementById('blank').focus();
     fill.onsubmit = e => {
       e.preventDefault();
       const v = document.getElementById('blank').value;
-      if (v.trim()) finish(blankMatches(v, q.answer), v);
+      if (v.trim()) finish(q.type === 'number' ? numMatches(v, q.answer) : blankMatches(v, q.answer), v);
     };
   }
+}
+
+// ---------- number line questions ----------
+const byId = id => document.getElementById(id);
+const fmtNum = v => String(+(+v).toFixed(4));
+function lineSpec(q) {
+  let min = +q.line_min, max = +q.line_max, step = +q.line_step;
+  if (!(max > min)) { const a = toNum(q.answer) || 0; min = Math.floor(a) - 1; max = Math.floor(a) + 2; }
+  if (!(step > 0) || (max - min) / step > 40) step = (max - min) / 10;
+  return {min, max, step, n: Math.round((max - min) / step)};
+}
+function numberLineUI(q) {
+  const L = lineSpec(q);
+  const ticks = Array.from({length: L.n + 1}, (_, i) => {
+    const v = L.min + i * L.step;
+    const major = i === 0 || i === L.n || Number.isInteger(+v.toFixed(6));
+    return `<div class="nl-tick ${major ? 'major' : ''}" style="left:${100 * i / L.n}%"><span>${major ? fmtNum(v) : ''}</span></div>`;
+  }).join('');
+  return `<div class="numline" id="nl">
+      <div class="nl-track" id="nltrack">${ticks}<div class="nl-marker" id="nlmark" hidden></div><div class="nl-answer" id="nlans" hidden></div></div>
+      <p class="muted">Click or drag on the line to place your point, then check.</p>
+      <button class="btn primary" id="nlcheck" disabled>Check</button></div>`;
+}
+function wireNumberLine(q, onCheck) {
+  const L = lineSpec(q), track = byId('nltrack'), mark = byId('nlmark'), btn = byId('nlcheck');
+  let idx = null, drag = false;
+  const place = e => {
+    if (byId('nl').classList.contains('locked')) return;
+    const r = track.getBoundingClientRect();
+    idx = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * L.n);
+    mark.style.left = 100 * idx / L.n + '%';
+    mark.hidden = false; mark.classList.remove('wrong'); btn.disabled = false;
+  };
+  track.onpointerdown = e => { drag = true; track.setPointerCapture(e.pointerId); place(e); };
+  track.onpointermove = e => { if (drag) place(e); };
+  track.onpointerup = () => { drag = false; };
+  btn.onclick = () => { if (idx !== null) onCheck(+(L.min + idx * L.step).toFixed(6)); };
+}
+function showLineAnswer(q) {
+  const L = lineSpec(q), a = toNum(q.answer), el = byId('nlans');
+  if (!el || Number.isNaN(a)) return;
+  el.style.left = 100 * (a - L.min) / (L.max - L.min) + '%';
+  el.hidden = false;
+}
+
+// ---------- shared scoring for the arcade games ----------
+let activeGame = null; // the running arcade game, stopped whenever the screen changes
+function stopActiveGame() { if (activeGame) { activeGame.stop(); activeGame = null; } }
+
+function firstMiss(levelIndex) {
+  if (state.streak >= 3) banner('Streak broken!', 'broken');
+  state.streak = 0; sfx.wrong();
+  if (levelIndex !== undefined) state.levelPerfect[levelIndex] = false;
+}
+function award(isRight, tries, secs, limit, hintUsed, levelIndex) {
+  const who = state.turn;
+  state.answered++;
+  let gained = 0;
+  if (isRight) {
+    state.correct++;
+    if (tries === 1) {
+      state.streak++; state.bestStreak = Math.max(state.bestStreak, state.streak);
+      const speed = Math.max(0, Math.round(50 * (1 - secs / limit)));
+      gained = 100 + speed + Math.min(100, 25 * (state.streak - 1));
+      if (hintUsed) gained = Math.round(gained / 2);
+      addPoints(who, gained, speed >= 25 ? 'Speed bonus!' : state.streak >= 3 ? `Streak x${state.streak}` : '');
+      if (state.streak >= 3) setTimeout(() => { sfx.combo(); banner(state.streak >= 5 ? `UNSTOPPABLE! ${state.streak} IN A ROW` : `COMBO x${state.streak}`, 'combo'); }, 250);
+    } else { gained = 50; addPoints(who, gained, 'You learned it!'); }
+    sfx.right();
+  } else firstMiss(levelIndex);
+  if (TEAM_MODE) state.turn = (state.turn + 1) % state.teams.length;
+  renderScores();
+  return gained;
+}
+function teachHTML(q) {
+  return `<div class="feedback teach pop">${avatar(GUIDE.name)}
+    <p><b>Not quite, but let's figure it out together.</b> ${esc(q.explanation)}</p>
+    <p class="muted">Try again for half points.</p></div>`;
+}
+function resultHTML(q, isRight, gained, tries) {
+  return `<div class="feedback ${isRight ? 'good' : 'bad'} pop">
+    <h3>${isRight ? `${tries === 1 ? 'Correct!' : 'You got it!'} +${gained} points` : `The answer is: <b>${esc(q.answer)}</b>`}</h3>
+    <p>${esc(q.explanation)}</p>
+    ${isRight && q.success_text ? `<p class="story-next">${esc(q.success_text)}</p>` : ''}
+    <button class="btn primary" id="next">Continue</button></div>`;
+}
+function arcadeTop(q, opts, kind, how) {
+  return `${opts.header || ''}
+    ${q.setup ? `${avatar(q.speaker || 'Narrator')}<div class="storybook small"><p>${esc(q.setup)}</p></div>` : ''}
+    <div class="q-top"><span class="level-tag">${esc(opts.label)}: ${kind}</span>
+      ${TEAM_MODE ? `<span class="turn-tag">${esc(team().name)}'s turn</span>` : ''}</div>
+    <h2 class="question">${esc(q.question)}</h2>
+    <p class="muted how">${how}</p>`;
+}
+function arcadeHint(q, onUse) {
+  byId('hint').onclick = () => {
+    onUse(); state.hintsUsed++;
+    byId('hint').replaceWith(Object.assign(document.createElement('div'), {className: 'hint', innerHTML: `<b>Hint:</b> ${esc(q.hint)}`}));
+  };
+}
+function seeded(seed) { let x = (seed * 9301 + 49297) % 233280 || 1; return () => (x = (x * 9301 + 49297) % 233280) / 233280; }
+
+// ---------- arcade game: platform run ----------
+// Run, jump over gaps and blobs, then jump up and hit the block with the right answer.
+function platformQuestion(q, opts, onDone) {
+  const choices = q.type === 'true_false' ? [...q.choices] : shuffle(q.choices);
+  screen(arcadeTop(q, opts, 'platform run',
+      'Arrow keys or the buttons to run, Space or Up to jump. Grab coins, hop over the blobs, then jump up and <b>hit the block with the right answer</b>.') + `
+    <div class="runner" id="runner"><canvas id="world" width="800" height="400" tabindex="0"></canvas>
+      <div id="labels"></div><div class="coins" id="coinbox">Coins 0</div></div>
+    <div class="pad"><button class="btn" data-k="left">Left</button><button class="btn primary" data-k="jump">Jump</button><button class="btn" data-k="right">Right</button></div>
+    <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
+    <div id="feedback"></div>`, 'question-screen run-screen');
+
+  const W = 800, H = 400, GY = 330, rnd = seeded(opts.seed || 7);
+  const solids = [], coins = [], blobs = [];
+  const coinRow = (x0, y, n) => { for (let i = 0; i < n; i++) coins.push({x: x0 + i * 34, y, got: false}); };
+  solids.push({x: 0, y: GY, w: 460, h: H - GY});
+  coinRow(220, GY - 60, 4);
+  let x = 460;
+  const runEnd = 1500 + rnd() * 400;
+  while (x < runEnd) {
+    const r = rnd();
+    if (r < 0.4) { // a gap to jump
+      const gap = 70 + rnd() * 45, len = 240 + rnd() * 180;
+      coinRow(x + gap / 2 - 34, GY - 110, 3);
+      solids.push({x: x + gap, y: GY, w: len, h: H - GY});
+      x += gap + len;
+    } else if (r < 0.7) { // a floating ledge with coins
+      const len = 340 + rnd() * 160;
+      solids.push({x, y: GY, w: len, h: H - GY});
+      solids.push({x: x + 90, y: GY - 105, w: 130, h: 22, ledge: true});
+      coinRow(x + 104, GY - 140, 3);
+      x += len;
+    } else { // a blob to hop over or stomp
+      const len = 380 + rnd() * 160;
+      solids.push({x, y: GY, w: len, h: H - GY});
+      blobs.push({x: x + len / 2, y: GY - 26, w: 34, h: 26, vx: -1.1, min: x + 20, max: x + len - 54, alive: true, squash: 0});
+      x += len;
+    }
+  }
+  const zoneX = x + 60, worldW = zoneX + W;
+  solids.push({x, y: GY, w: worldW - x, h: H - GY});
+  const bw = choices.length > 3 ? 120 : 140, gapW = W / choices.length;
+  const blocks = choices.map((c, i) => ({x: zoneX + gapW * (i + 0.5) - bw / 2, y: GY - 172, w: bw, h: 60, c, state: 'idle', bump: 0, block: true}));
+  const all = solids.concat(blocks);
+
+  const labels = byId('labels');
+  labels.innerHTML = blocks.map((b, i) => `<div class="blk-label" data-i="${i}">${esc(b.c)}</div>`).join('');
+  const labelEls = [...labels.children];
+
+  const P = {x: 60, y: GY - 38, w: 26, h: 38, vx: 0, vy: 0, ground: false, face: 1, inv: 0};
+  let check = {x: 60}, camX = 0, coinsGot = 0, tries = 0, hintUsed = false, locked = false, t = 0, raf, last = performance.now();
+  const keys = {left: false, right: false, jump: false};
+  const t0 = Date.now();
+  const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+  function respawn() { Object.assign(P, {x: check.x, y: GY - 120, vx: 0, vy: 0, inv: 60}); }
+  function bumpBlock(b) {
+    if (locked || b.state !== 'idle') return;
+    b.bump = 10; tries++;
+    const isRight = b.c === q.answer;
+    const fb = byId('feedback');
+    if (!isRight && tries === 1) {
+      b.state = 'wrong'; firstMiss(opts.levelIndex);
+      if (!hintUsed && byId('hint')) byId('hint').click();
+      fb.innerHTML = teachHTML(q);
+      return;
+    }
+    locked = true;
+    b.state = isRight ? 'right' : 'wrong';
+    if (!isRight) blocks.forEach(o => { if (o.c === q.answer) o.state = 'reveal'; });
+    const gained = award(isRight, tries, (Date.now() - t0) / 1000, 90, hintUsed, opts.levelIndex);
+    if (coinsGot) setTimeout(() => addPoints(state.turn, coinsGot * 10, `${coinsGot} coins`), 700);
+    byId('hint')?.remove();
+    fb.innerHTML = resultHTML(q, isRight, gained, tries);
+    const nb = byId('next');
+    nb.scrollIntoView({block: 'center', behavior: 'smooth'});
+    nb.onclick = () => { nb.disabled = true; stopActiveGame(); onDone(isRight); };
+  }
+
+  function physics(dt) {
+    if (!locked) {
+      if (keys.left) { P.vx -= 0.65 * dt; P.face = -1; } else if (keys.right) { P.vx += 0.65 * dt; P.face = 1; } else P.vx *= Math.pow(0.78, dt);
+      if (keys.jump && P.ground) { P.vy = -11.8; P.ground = false; tone([520, 780], 0.06, 'square', 0.05); }
+    } else P.vx *= Math.pow(0.8, dt);
+    P.vx = Math.max(-4.6, Math.min(4.6, P.vx));
+    P.vy = Math.min(P.vy + 0.55 * dt, 13);
+    P.x = Math.max(0, Math.min(worldW - P.w, P.x + P.vx * dt));
+    for (const s of all) if (hit(P, s)) { if (P.vx > 0) P.x = s.x - P.w; else if (P.vx < 0) P.x = s.x + s.w; P.vx = 0; }
+    P.y += P.vy * dt; P.ground = false;
+    for (const s of all) if (hit(P, s)) {
+      if (P.vy > 0) { P.y = s.y - P.h; P.vy = 0; P.ground = true; }
+      else if (P.vy < 0) { P.y = s.y + s.h; P.vy = 1; if (s.block) bumpBlock(s); }
+    }
+    if (P.y > H + 60) { sfx.wrong(); respawn(); }
+    if (P.x > zoneX - 80) check = {x: zoneX - 40};
+    for (const c of coins) if (!c.got && hit(P, {x: c.x - 10, y: c.y - 10, w: 20, h: 20})) { c.got = true; coinsGot++; tone([988, 1319], 0.05, 'square', 0.05); byId('coinbox').textContent = `Coins ${coinsGot}`; }
+    for (const e of blobs) {
+      if (!e.alive) continue;
+      e.x += e.vx * dt; if (e.x < e.min || e.x > e.max) e.vx *= -1;
+      if (hit(P, e)) {
+        if (P.vy > 0 && P.y + P.h - e.y < 16) { e.alive = false; e.squash = 30; P.vy = -8; coinsGot += 2; byId('coinbox').textContent = `Coins ${coinsGot}`; sfx.hit(); }
+        else if (!P.inv) { P.vx = (P.x < e.x ? -1 : 1) * 7; P.vy = -6; P.inv = 70; sfx.wrong(); }
+      }
+    }
+    if (P.inv) P.inv = Math.max(0, P.inv - dt);
+    blocks.forEach(b => { if (b.bump) b.bump = Math.max(0, b.bump - dt); });
+  }
+
+  const cv = byId('world'), g = cv.getContext('2d');
+  function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
+  function draw() {
+    camX = Math.max(0, Math.min(worldW - W, P.x - W * 0.4));
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#7dd3fc'); sky.addColorStop(1, '#e0f2fe');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#bae6fd';
+    for (let i = -1; i < 6; i++) { const hx = i * 260 - (camX * 0.3) % 260; g.beginPath(); g.arc(hx, GY + 40, 150, Math.PI, 0); g.fill(); }
+    g.fillStyle = '#fff';
+    for (let i = -1; i < 5; i++) { const cx = i * 320 - (camX * 0.15) % 320 + 60; rr(cx, 50 + (i % 2) * 30, 90, 26, 13); }
+    g.save(); g.translate(-camX, 0);
+    for (const s of solids) {
+      if (s.ledge) { g.fillStyle = '#64748b'; rr(s.x, s.y, s.w, s.h, 6); g.fillStyle = '#94a3b8'; g.fillRect(s.x + 4, s.y + 3, s.w - 8, 5); continue; }
+      g.fillStyle = '#92400e'; g.fillRect(s.x, s.y, s.w, s.h);
+      g.fillStyle = '#22c55e'; g.fillRect(s.x, s.y, s.w, 12);
+      g.fillStyle = '#78350f'; for (let k = s.x + 18; k < s.x + s.w - 6; k += 46) g.fillRect(k, s.y + 30 + (k % 3) * 8, 8, 6);
+    }
+    g.fillStyle = '#334155'; g.fillRect(zoneX - 46, GY - 70, 6, 70);
+    g.fillStyle = '#fef3c7'; rr(zoneX - 110, GY - 96, 134, 30, 6);
+    g.fillStyle = '#92400e'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText('ANSWER ZONE', zoneX - 43, GY - 76);
+    for (const c of coins) if (!c.got) { const k = Math.abs(Math.cos(t / 12 + c.x)); g.fillStyle = '#facc15'; g.beginPath(); g.ellipse(c.x, c.y, 9 * k + 1, 10, 0, 0, 7); g.fill(); g.fillStyle = '#fde68a'; g.fillRect(c.x - 1, c.y - 6, 2 * k, 8); }
+    for (const e of blobs) {
+      if (!e.alive && !e.squash) continue;
+      if (!e.alive) { e.squash--; g.fillStyle = '#a855f7'; rr(e.x, e.y + 18, e.w, 8, 4); continue; }
+      g.fillStyle = '#a855f7'; g.beginPath(); g.ellipse(e.x + 17, e.y + 16, 17, 14 + Math.sin(t / 6) * 2, 0, Math.PI, 0); g.fill(); g.fillRect(e.x, e.y + 16, e.w, 10);
+      g.fillStyle = '#fff'; g.fillRect(e.x + 8, e.y + 8, 6, 7); g.fillRect(e.x + 20, e.y + 8, 6, 7);
+      g.fillStyle = '#111'; g.fillRect(e.x + (e.vx < 0 ? 8 : 11), e.y + 10, 3, 4); g.fillRect(e.x + (e.vx < 0 ? 20 : 23), e.y + 10, 3, 4);
+    }
+    for (const b of blocks) {
+      const y = b.y - (b.bump ? Math.sin(b.bump / 10 * Math.PI) * 10 : 0);
+      g.fillStyle = {idle: '#7c3aed', wrong: '#9f1239', right: '#f59e0b', reveal: '#16a34a'}[b.state];
+      if (b.state === 'reveal' && Math.floor(t / 15) % 2) g.fillStyle = '#4ade80';
+      rr(b.x, y, b.w, b.h, 8);
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; g.strokeRect(b.x + 4, y + 4, b.w - 8, b.h - 8);
+    }
+    if (!(P.inv && Math.floor(t / 4) % 2)) { // the hero: an explorer with a scarf
+      const px = P.x, py = P.y, f = P.face;
+      g.fillStyle = '#ef4444'; g.beginPath(); g.moveTo(px + 13 - f * 6, py + 16); g.lineTo(px + 13 - f * (20 + Math.abs(P.vx) * 2), py + 20 + Math.sin(t / 4) * 3); g.lineTo(px + 13 - f * 6, py + 24); g.fill();
+      g.fillStyle = '#0ea5e9'; rr(px + 2, py + 14, 22, 18, 6);
+      g.fillStyle = '#1e293b'; const step = P.ground && Math.abs(P.vx) > 0.5 ? Math.sin(t / 3) * 4 : 0;
+      g.fillRect(px + 5 + step, py + 30, 6, 8); g.fillRect(px + 15 - step, py + 30, 6, 8);
+      g.fillStyle = '#fcd9b6'; g.beginPath(); g.arc(px + 13, py + 9, 10, 0, 7); g.fill();
+      g.fillStyle = '#7c2d12'; g.fillRect(px + 3, py - 2, 20, 6);
+      g.fillStyle = '#111'; g.fillRect(px + 13 + f * 3, py + 7, 3, 4);
+    }
+    g.restore();
+    const sc = cv.clientWidth / W;
+    blocks.forEach((b, i) => {
+      const el = labelEls[i], sx = (b.x - camX) * sc;
+      el.style.display = sx + b.w * sc < 0 || sx > cv.clientWidth ? 'none' : '';
+      el.style.left = sx + 'px'; el.style.width = b.w * sc + 'px';
+      el.style.top = (b.y - (b.bump ? Math.sin(b.bump / 10 * Math.PI) * 10 : 0)) * sc + 'px'; el.style.height = b.h * sc + 'px';
+      el.style.fontSize = Math.max(12, 19 * sc) + 'px';
+      el.className = `blk-label ${b.state}`;
+    });
+  }
+  function loop(now) {
+    const dt = Math.min(2, (now - last) / 16.67); last = now; t += dt;
+    physics(dt / 2); physics(dt / 2);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  const map = {ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump'};
+  const down = e => { if (e.target.tagName === 'INPUT') return; const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); e.stopImmediatePropagation(); } };
+  const up = e => { const k = map[e.key]; if (k) keys[k] = false; };
+  window.addEventListener('keydown', down, true); window.addEventListener('keyup', up, true);
+  document.querySelectorAll('.pad [data-k]').forEach(b => {
+    const k = b.dataset.k;
+    b.onpointerdown = e => { e.preventDefault(); keys[k] = true; };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => { keys[k] = false; };
+  });
+  arcadeHint(q, () => { hintUsed = true; });
+  cv.focus({preventScroll: true});
+  raf = requestAnimationFrame(loop);
+  activeGame = {stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); }};
+}
+
+// ---------- arcade game: meteor blaster ----------
+// Answers fall as meteors. Zap the right one before it lands.
+function meteorQuestion(q, opts, onDone) {
+  const choices = q.type === 'true_false' ? [...q.choices] : shuffle(q.choices);
+  screen(arcadeTop(q, opts, 'meteor blaster',
+      'Click the meteor with the right answer (or press 1 to 4) before it reaches the city. Faster zaps earn more points.') + `
+    <div class="sky" id="sky"><div class="stars"></div><div class="city"></div><div class="cannon" id="cannon"></div>
+      ${choices.map((c, i) => `<button class="meteor" data-i="${i}"><span class="mk">${i + 1}</span><span class="mv">${esc(c)}</span></button>`).join('')}
+    </div>
+    <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
+    <div id="feedback"></div>`, 'question-screen meteor-screen');
+
+  const sky = byId('sky'), els = [...sky.querySelectorAll('.meteor')];
+  const speed = 0.45 + Math.min(0.5, (opts.seed || 0) % 7 * 0.06);
+  const rocks = els.map((el, i) => ({el, i, c: choices[i], y: -40 - Math.random() * 110, alive: true}));
+  let tries = 0, hintUsed = false, locked = false, raf, last = performance.now();
+  const t0 = Date.now();
+
+  function place() {
+    const w = sky.clientWidth, lane = w / rocks.length;
+    rocks.forEach(r => {
+      const size = Math.min(130, lane - 12);
+      r.el.style.width = size + 'px'; r.el.style.minHeight = size * 0.72 + 'px';
+      r.el.style.transform = `translate(${lane * (r.i + 0.5) - size / 2}px, ${r.y}px)`;
+    });
+  }
+  function laser(el) {
+    const s = sky.getBoundingClientRect(), a = byId('cannon').getBoundingClientRect(), b = el.getBoundingClientRect();
+    const x1 = a.left + a.width / 2 - s.left, y1 = a.top - s.top, x2 = b.left + b.width / 2 - s.left, y2 = b.top + b.height / 2 - s.top;
+    const beam = document.createElement('div');
+    beam.className = 'laser';
+    beam.style.cssText = `left:${x1}px;top:${y1}px;width:${Math.hypot(x2 - x1, y2 - y1)}px;transform:rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)`;
+    sky.appendChild(beam); setTimeout(() => beam.remove(), 250);
+    tone([1200, 600], 0.07, 'sawtooth', 0.06);
+  }
+  function zap(r) {
+    if (locked || !r.alive) return;
+    laser(r.el); tries++;
+    const isRight = r.c === q.answer, fb = byId('feedback');
+    r.alive = false; r.el.disabled = true; r.el.classList.add(isRight ? 'boom' : 'dud');
+    if (!isRight && tries === 1) {
+      firstMiss(opts.levelIndex);
+      if (!hintUsed && byId('hint')) byId('hint').click();
+      fb.innerHTML = teachHTML(q);
+      return;
+    }
+    locked = true;
+    rocks.forEach(o => { o.el.disabled = true; if (!isRight && o.c === q.answer) o.el.classList.add('reveal'); });
+    const gained = award(isRight, tries, (Date.now() - t0) / 1000, 30, hintUsed, opts.levelIndex);
+    byId('hint')?.remove();
+    fb.innerHTML = resultHTML(q, isRight, gained, tries);
+    const nb = byId('next');
+    nb.scrollIntoView({block: 'center', behavior: 'smooth'});
+    nb.onclick = () => { nb.disabled = true; stopActiveGame(); onDone(isRight); };
+  }
+  function loop(now) {
+    const dt = Math.min(3, (now - last) / 16.67); last = now;
+    const floor = sky.clientHeight - 70;
+    rocks.forEach(r => {
+      if (!r.alive || locked) return;
+      r.y += speed * dt * (1 + r.i * 0.08);
+      if (r.y > floor - r.el.offsetHeight) { // it hit the city: shake and send it back up
+        r.y = -90 - Math.random() * 120;
+        sky.classList.remove('quake'); void sky.offsetWidth; sky.classList.add('quake');
+        tone([90, 60], 0.15, 'square', 0.12);
+      }
+    });
+    place();
+    raf = requestAnimationFrame(loop);
+  }
+  rocks.forEach(r => { r.el.onclick = () => zap(r); });
+  const key = e => { if (e.target.tagName === 'INPUT') return; const i = '1234'.indexOf(e.key); if (i >= 0 && rocks[i]) { e.stopImmediatePropagation(); zap(rocks[i]); } };
+  window.addEventListener('keydown', key, true);
+  arcadeHint(q, () => { hintUsed = true; });
+  place();
+  raf = requestAnimationFrame(loop);
+  activeGame = {stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', key, true); }};
 }
 
 // Boss battle: a list of questions; misses come back once as a rematch.

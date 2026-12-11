@@ -1,0 +1,599 @@
+{
+  "title": "Fraction Sky Pirates",
+  "tagline": "Fix the bridge, run the clouds, and stop the meteor shower with fractions!",
+  "image_query": "pizza slices",
+  "story_intro": "The floating islands of Numeria are in trouble. Baron Blur has broken the sky bridges and is sending storms toward the island town. You are the newest crew member of the sky-ship Starling, and only someone who masters fractions can save the islands.",
+  "guide": {
+    "name": "Captain Nova",
+    "role": "captain of the sky-ship Starling",
+    "greeting": "Welcome aboard, crew mate! I have sailed these skies for years, and fractions have saved my ship more times than I can count. Stick with me and I will teach you everything you need."
+  },
+  "subject": "Mathematics",
+  "grade_level": "Grade 5",
+  "learning_objectives": [
+    "Explain what the numerator and denominator mean",
+    "Find equivalent fractions",
+    "Add fractions with the same denominator and simplify",
+    "Add fractions with different denominators using the LCD"
+  ],
+  "chapters": [
+    {
+      "title": "The Broken Sky Bridge",
+      "objective": "Understand fractions and find equivalent fractions",
+      "image_query": "measuring cups",
+      "game_type": "story_quest",
+      "beats": [
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "story",
+          "speaker": "Narrator",
+          "text": "Your sky-ship, the Starling, drifts toward the floating islands of Numeria. But the sky bridge ahead is broken into pieces, and the storm clouds are closing in."
+        },
+        {
+          "key_term": "Fraction",
+          "formula": "\\text{fraction} = \\frac{\\text{numerator}}{\\text{denominator}}",
+          "example": "A pizza is cut into 8 equal slices and you eat 3. You ate \\( \\frac{3}{8} \\) of the pizza.",
+          "steps": [
+            "The whole is cut into \\( 4 \\) equal parts, so the denominator is \\( 4 \\).",
+            "We take \\( 3 \\) of those parts, so the numerator is \\( 3 \\).",
+            "The fraction is \\( \\frac{3}{4} \\)."
+          ],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "lesson",
+          "speaker": "Captain Nova",
+          "text": "A fraction names part of a whole. The bottom number, the denominator, tells how many equal parts the whole has. The top number, the numerator, tells how many parts we are talking about."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "number_line",
+          "question": "Place \\( \\frac{3}{4} \\) on the number line.",
+          "choices": [],
+          "answer": "0.75",
+          "hint": "Split the space from 0 to 1 into 4 equal jumps. Count 3 jumps.",
+          "explanation": "The line from \\( 0 \\) to \\( 1 \\) has 4 equal parts. Count 3 of them from \\( 0 \\): that point is \\( \\frac{3}{4} \\).",
+          "success_text": "The plank clicks into place. The bridge glows gold!",
+          "line_min": 0,
+          "line_max": 1,
+          "line_step": 0.25,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "The first bridge plank must be placed exactly at \\( \\frac{3}{4} \\) of the way across."
+        },
+        {
+          "key_term": "Equivalent fractions",
+          "formula": "\\frac{a}{b} = \\frac{a \\times n}{b \\times n}",
+          "example": "Half a chocolate bar is the same as two quarters of it.",
+          "steps": [
+            "Start with \\( \\frac{1}{2} \\).",
+            "Multiply top and bottom by \\( 3 \\): \\( \\frac{1 \\times 3}{2 \\times 3} \\).",
+            "So \\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{3}{6} \\)."
+          ],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "lesson",
+          "speaker": "Captain Nova",
+          "text": "Equivalent fractions name the same amount with different numbers. Multiply the numerator and the denominator by the same number, and the value does not change."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "number",
+          "question": "\\( \\frac{2}{3} = \\frac{\\square}{12} \\). What number goes in the box?",
+          "choices": [],
+          "answer": "8",
+          "hint": "What do you multiply 3 by to get 12?",
+          "explanation": "\\( 3 \\times 4 = 12 \\), so multiply the top by \\( 4 \\) too: \\( 2 \\times 4 = 8 \\). So \\( \\frac{2}{3} \\) \\( = \\) \\( \\frac{8}{12} \\).",
+          "success_text": "The lock snaps open. Only one plank left!",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Captain Nova",
+          "text": "A lock on the next plank shows a puzzle. Captain Nova whispers: Remember, do the same thing to the top and the bottom."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "multiple_choice",
+          "question": "Which fraction is equal to \\( \\frac{1}{2} \\)?",
+          "choices": [
+            "\\( \\frac{4}{8} \\)",
+            "\\( \\frac{2}{6} \\)",
+            "\\( \\frac{3}{5} \\)",
+            "\\( \\frac{1}{4} \\)"
+          ],
+          "answer": "\\( \\frac{4}{8} \\)",
+          "hint": "Is the top number exactly half of the bottom number?",
+          "explanation": "Multiply the top and bottom of \\( \\frac{1}{2} \\) by \\( 4 \\): \\( \\frac{4}{8} \\). The others are not half.",
+          "success_text": "The sky bridge is whole again, and the Starling sails across.",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "The last plank has four symbols carved on it. Only one is equal to \\( \\frac{1}{2} \\)."
+        }
+      ],
+      "recap": [
+        "A fraction is part of a whole: \\( \\frac{\\text{numerator}}{\\text{denominator}} \\).",
+        "Equivalent fractions show the same amount, like \\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{4}{8} \\).",
+        "Multiply the top and bottom by the same number to make an equivalent fraction."
+      ],
+      "image": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/2/27/Simple_Measuring_Cup.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+        "alt": "Measuring cup",
+        "credit": "No machine-readable author provided. Batty~commonswiki... / Public domain",
+        "page": "https://commons.wikimedia.org/wiki/File:Simple_Measuring_Cup.jpg"
+      }
+    },
+    {
+      "title": "The Cloud Run",
+      "objective": "Add fractions with the same denominator and simplify",
+      "image_query": "chocolate bar",
+      "game_type": "platform_run",
+      "beats": [
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "story",
+          "speaker": "Narrator",
+          "text": "On the other side, the path to the Sky Castle runs across bouncing cloud platforms. Crystal blocks float above the path, and only the right answers can open the way."
+        },
+        {
+          "key_term": "Adding like fractions",
+          "formula": "\\frac{a}{c} + \\frac{b}{c} = \\frac{a + b}{c}",
+          "example": "You eat \\( \\frac{2}{8} \\) of a pizza and your friend eats \\( \\frac{3}{8} \\). Together you ate \\( \\frac{5}{8} \\).",
+          "steps": [
+            "Look at \\( \\frac{2}{7} \\) \\( + \\) \\( \\frac{3}{7} \\). The denominators are both \\( 7 \\).",
+            "Add the numerators: \\( 2 + 3 = 5 \\).",
+            "Keep the denominator: \\( \\frac{5}{7} \\)."
+          ],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "lesson",
+          "speaker": "Captain Nova",
+          "text": "When fractions have the same denominator, the parts are the same size. Add the numerators and keep the denominator."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "multiple_choice",
+          "question": "\\( \\frac{1}{5} \\) \\( + \\) \\( \\frac{2}{5} \\) \\( = \\) ?",
+          "choices": [
+            "\\( \\frac{3}{5} \\)",
+            "\\( \\frac{3}{10} \\)",
+            "\\( \\frac{2}{5} \\)",
+            "\\( \\frac{1}{10} \\)"
+          ],
+          "answer": "\\( \\frac{3}{5} \\)",
+          "hint": "Do the parts change size when you add them?",
+          "explanation": "The denominators match, so add only the tops: \\( 1 + 2 = 3 \\). The answer is \\( \\frac{3}{5} \\). Do not add the bottoms.",
+          "success_text": "Crack! The block opens a path of clouds.",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "The first crystal block glows. Run to the answer zone and hit the right block!"
+        },
+        {
+          "key_term": "Simplest form",
+          "formula": "\\frac{a}{b} = \\frac{a \\div n}{b \\div n}",
+          "example": "Eating \\( \\frac{4}{8} \\) of a pizza is the same as eating \\( \\frac{1}{2} \\).",
+          "steps": [
+            "\\( \\frac{4}{8} \\) \\( + \\) \\( \\frac{2}{8} \\) \\( = \\) \\( \\frac{6}{8} \\).",
+            "\\( 6 \\) and \\( 8 \\) can both be divided by \\( 2 \\).",
+            "\\( \\frac{6}{8} \\) \\( = \\) \\( \\frac{3}{4} \\)."
+          ],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "lesson",
+          "speaker": "Captain Nova",
+          "text": "A fraction is in simplest form when no number bigger than 1 divides both the top and the bottom. Divide both by their greatest common factor."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "multiple_choice",
+          "question": "\\( \\frac{3}{8} \\) \\( + \\) \\( \\frac{3}{8} \\) in simplest form is?",
+          "choices": [
+            "\\( \\frac{3}{4} \\)",
+            "\\( \\frac{6}{16} \\)",
+            "\\( \\frac{1}{2} \\)",
+            "\\( \\frac{3}{16} \\)"
+          ],
+          "answer": "\\( \\frac{3}{4} \\)",
+          "hint": "Add first, then divide the top and bottom by the same number.",
+          "explanation": "\\( 3 + 3 = 6 \\), so the sum is \\( \\frac{6}{8} \\). Divide top and bottom by \\( 2 \\) to get \\( \\frac{3}{4} \\).",
+          "success_text": "The block bursts into stars and a cloud stair appears.",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "The next block is bigger and wants the simplest answer."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "true_false",
+          "question": "\\( \\frac{2}{6} \\) \\( + \\) \\( \\frac{2}{6} \\) \\( = \\) \\( \\frac{4}{12} \\)",
+          "choices": [
+            "True",
+            "False"
+          ],
+          "answer": "False",
+          "hint": "Should the denominator change when the parts are the same size?",
+          "explanation": "The sum is \\( \\frac{4}{6} \\), not \\( \\frac{4}{12} \\). Keep the denominator when adding like fractions. \\( \\frac{4}{6} \\) simplifies to \\( \\frac{2}{3} \\).",
+          "success_text": "The castle gate swings open.",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "One last block guards the castle gate. It shows a claim. Is it true?"
+        }
+      ],
+      "recap": [
+        "To add like fractions, add the numerators and keep the denominator.",
+        "\\( \\frac{a}{c} \\) \\( + \\) \\( \\frac{b}{c} \\) \\( = \\) \\( \\frac{a+b}{c} \\).",
+        "Simplify by dividing the top and bottom by the same number."
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Green_and_Black%27s_dark_chocolate_bar_2.jpg/1280px-Green_and_Black%27s_dark_chocolate_bar_2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+        "alt": "Chocolate bar",
+        "credit": "Mx. Granger / CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Green_and_Black%27s_dark_chocolate_bar_2.jpg"
+      }
+    },
+    {
+      "title": "Meteor Shower Over the Castle",
+      "objective": "Add fractions with different denominators",
+      "image_query": "meteor shower",
+      "game_type": "meteor_blaster",
+      "beats": [
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "story",
+          "speaker": "Narrator",
+          "text": "Inside the Sky Castle, alarms ring. Baron Blur has sent a meteor shower toward the island town. The castle laser can stop them, but only if you aim with the right answers."
+        },
+        {
+          "key_term": "Least common denominator",
+          "formula": "\\text{LCD} = \\text{least common multiple of the denominators}",
+          "example": "To share \\( \\frac{1}{3} \\) and \\( \\frac{1}{4} \\) of a cake fairly, cut it into \\( 12 \\) pieces.",
+          "steps": [
+            "Multiples of \\( 3 \\): \\( 3, 6, 9, 12 \\).",
+            "Multiples of \\( 4 \\): \\( 4, 8, 12 \\).",
+            "The smallest one in both lists is \\( 12 \\), so the LCD is \\( 12 \\)."
+          ],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "lesson",
+          "speaker": "Captain Nova",
+          "text": "To add fractions with different denominators, first give them the same denominator. The least common denominator is the smallest number both denominators divide into."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "multiple_choice",
+          "question": "What is the least common denominator of \\( \\frac{1}{4} \\) and \\( \\frac{1}{6} \\)?",
+          "choices": [
+            "\\( 12 \\)",
+            "\\( 24 \\)",
+            "\\( 10 \\)",
+            "\\( 2 \\)"
+          ],
+          "answer": "\\( 12 \\)",
+          "hint": "List the multiples of 4 and 6. Which comes first in both?",
+          "explanation": "Multiples of \\( 4 \\): \\( 4, 8, 12 \\). Multiples of \\( 6 \\): \\( 6, 12 \\). The first match is \\( 12 \\). \\( 24 \\) works too, but it is not the least.",
+          "success_text": "Direct hit! The first meteor turns to dust.",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Captain Nova",
+          "text": "The first meteors are falling! Captain Nova shouts: Find the common denominator!"
+        },
+        {
+          "key_term": "Adding unlike fractions",
+          "formula": "\\frac{1}{3} + \\frac{1}{4} = \\frac{4}{12} + \\frac{3}{12} = \\frac{7}{12}",
+          "example": "Walking \\( \\frac{1}{2} \\) km to school and then \\( \\frac{1}{4} \\) km to the store is \\( \\frac{3}{4} \\) km in all.",
+          "steps": [
+            "The LCD of \\( 3 \\) and \\( 4 \\) is \\( 12 \\).",
+            "\\( \\frac{1}{3} \\) \\( = \\) \\( \\frac{4}{12} \\) and \\( \\frac{1}{4} \\) \\( = \\) \\( \\frac{3}{12} \\).",
+            "\\( \\frac{4}{12} \\) \\( + \\) \\( \\frac{3}{12} \\) \\( = \\) \\( \\frac{7}{12} \\)."
+          ],
+          "question_type": "none",
+          "question": "",
+          "choices": [],
+          "answer": "",
+          "hint": "",
+          "explanation": "",
+          "success_text": "",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "lesson",
+          "speaker": "Captain Nova",
+          "text": "Rewrite each fraction with the LCD, then add the numerators and keep the new denominator."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "multiple_choice",
+          "question": "\\( \\frac{1}{2} \\) \\( + \\) \\( \\frac{1}{3} \\) \\( = \\) ?",
+          "choices": [
+            "\\( \\frac{5}{6} \\)",
+            "\\( \\frac{2}{5} \\)",
+            "\\( \\frac{2}{6} \\)",
+            "\\( \\frac{1}{5} \\)"
+          ],
+          "answer": "\\( \\frac{5}{6} \\)",
+          "hint": "The LCD of 2 and 3 is 6.",
+          "explanation": "\\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{3}{6} \\) and \\( \\frac{1}{3} \\) \\( = \\) \\( \\frac{2}{6} \\). So \\( \\frac{3}{6} \\) \\( + \\) \\( \\frac{2}{6} \\) \\( = \\) \\( \\frac{5}{6} \\).",
+          "success_text": "Boom! The big meteor shatters into sparkles.",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "A bigger meteor appears, blazing orange."
+        },
+        {
+          "key_term": "",
+          "formula": "",
+          "example": "",
+          "steps": [],
+          "question_type": "multiple_choice",
+          "question": "\\( \\frac{2}{5} \\) \\( + \\) \\( \\frac{1}{10} \\) in simplest form is?",
+          "choices": [
+            "\\( \\frac{1}{2} \\)",
+            "\\( \\frac{3}{15} \\)",
+            "\\( \\frac{3}{10} \\)",
+            "\\( \\frac{3}{5} \\)"
+          ],
+          "answer": "\\( \\frac{1}{2} \\)",
+          "hint": "Change fifths into tenths first.",
+          "explanation": "\\( \\frac{2}{5} \\) \\( = \\) \\( \\frac{4}{10} \\). \\( \\frac{4}{10} \\) \\( + \\) \\( \\frac{1}{10} \\) \\( = \\) \\( \\frac{5}{10} \\), which simplifies to \\( \\frac{1}{2} \\).",
+          "success_text": "The sky is clear, and the town cheers for you!",
+          "line_min": 0,
+          "line_max": 0,
+          "line_step": 0,
+          "kind": "question",
+          "speaker": "Narrator",
+          "text": "The last meteor is the fastest of all!"
+        }
+      ],
+      "recap": [
+        "Fractions with different denominators need a common denominator before you add.",
+        "The LCD is the smallest number both denominators divide into.",
+        "Rewrite, add the numerators, then simplify."
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Meteor_shower_in_the_Chilean_Desert_%28annotated%29_%28potw2227b%29.jpg/1280px-Meteor_shower_in_the_Chilean_Desert_%28annotated%29_%28potw2227b%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+        "alt": "Meteor shower",
+        "credit": "ESO/P. Horalek / CC BY 4.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Meteor_shower_in_the_Chilean_Desert_(annotated)_(potw2227b).jpg"
+      }
+    }
+  ],
+  "matching_round": [
+    {
+      "term": "\\( \\frac{2}{4} \\)",
+      "definition": "\\( \\frac{1}{2} \\)"
+    },
+    {
+      "term": "\\( \\frac{3}{9} \\)",
+      "definition": "\\( \\frac{1}{3} \\)"
+    },
+    {
+      "term": "Numerator",
+      "definition": "The top number: how many parts"
+    },
+    {
+      "term": "Denominator",
+      "definition": "The bottom number: equal parts in the whole"
+    },
+    {
+      "term": "LCD of \\( \\frac{1}{3} \\) and \\( \\frac{1}{4} \\)",
+      "definition": "\\( 12 \\)"
+    },
+    {
+      "term": "\\( \\frac{1}{2} \\) \\( + \\) \\( \\frac{1}{4} \\)",
+      "definition": "\\( \\frac{3}{4} \\)"
+    }
+  ],
+  "boss": {
+    "name": "Baron Blur",
+    "taunt": "So you can fix a bridge and zap a few rocks. But can you beat my fraction fog? No one has ever escaped it!",
+    "image_query": "fog",
+    "challenges": [
+      {
+        "type": "number",
+        "question": "\\( \\frac{3}{10} \\) \\( + \\) \\( \\frac{4}{10} \\) \\( = \\frac{\\square}{10} \\). What number goes in the box?",
+        "choices": [],
+        "answer": "7",
+        "hint": "Same denominator: add the tops.",
+        "explanation": "\\( 3 + 4 = 7 \\), so the sum is \\( \\frac{7}{10} \\)."
+      },
+      {
+        "type": "multiple_choice",
+        "question": "\\( \\frac{1}{4} \\) \\( + \\) \\( \\frac{1}{2} \\) \\( = \\) ?",
+        "choices": [
+          "\\( \\frac{3}{4} \\)",
+          "\\( \\frac{2}{6} \\)",
+          "\\( \\frac{2}{4} \\)",
+          "\\( \\frac{1}{6} \\)"
+        ],
+        "answer": "\\( \\frac{3}{4} \\)",
+        "hint": "Change halves into quarters.",
+        "explanation": "\\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{2}{4} \\), and \\( \\frac{1}{4} \\) \\( + \\) \\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{3}{4} \\)."
+      },
+      {
+        "type": "true_false",
+        "question": "\\( \\frac{6}{9} \\) \\( = \\) \\( \\frac{2}{3} \\)",
+        "choices": [
+          "True",
+          "False"
+        ],
+        "answer": "True",
+        "hint": "Divide the top and bottom by 3.",
+        "explanation": "\\( 6 \\div 3 = 2 \\) and \\( 9 \\div 3 = 3 \\), so \\( \\frac{6}{9} \\) \\( = \\) \\( \\frac{2}{3} \\)."
+      },
+      {
+        "type": "number",
+        "question": "One rope is \\( \\frac{1}{3} \\) m long and another is \\( \\frac{1}{6} \\) m long. How many meters are they together? Write a fraction or a decimal.",
+        "choices": [],
+        "answer": "1/2",
+        "hint": "The LCD of 3 and 6 is 6.",
+        "explanation": "\\( \\frac{1}{3} \\) \\( = \\) \\( \\frac{2}{6} \\). \\( \\frac{2}{6} \\) \\( + \\) \\( \\frac{1}{6} \\) \\( = \\) \\( \\frac{3}{6} \\) \\( = \\) \\( \\frac{1}{2} \\) m."
+      },
+      {
+        "type": "fill_blank",
+        "question": "The bottom number of a fraction is called the ____.",
+        "choices": [],
+        "answer": "denominator",
+        "hint": "It tells how many equal parts make the whole.",
+        "explanation": "The denominator is the bottom number. It tells how many equal parts the whole is split into."
+      }
+    ],
+    "defeat_text": "With your last answer, the fraction fog splits into clean, equal pieces and blows away. Baron Blur's ship sputters off into the distance.",
+    "image": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/A_foggy_winter_morning.jpg/1280px-A_foggy_winter_morning.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+      "alt": "Fog",
+      "credit": "Abdul Momin / CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:A_foggy_winter_morning.jpg"
+    }
+  },
+  "story_ending": "The bridges are fixed, the meteors are gone, and the islands of Numeria shine in the sun. Captain Nova hands you a golden compass. Every crew member who masters fractions earns one, she says. Welcome to the crew for good.",
+  "key_takeaways": [
+    "A fraction \\( \\frac{a}{b} \\) means \\( a \\) parts out of \\( b \\) equal parts.",
+    "Equivalent fractions name the same amount: \\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{4}{8} \\).",
+    "Like denominators: \\( \\frac{a}{c} \\) \\( + \\) \\( \\frac{b}{c} \\) \\( = \\) \\( \\frac{a+b}{c} \\).",
+    "Unlike denominators: rewrite with the LCD first, then add.",
+    "Always check if your answer can be simplified."
+  ],
+  "reflection_questions": [
+    "When have you shared something into fractions at home?",
+    "Why can we not just add the denominators together?",
+    "Where might a carpenter or a cook need to add fractions?"
+  ],
+  "teacher_notes": "Sample math game (no AI used). Chapter 1 is a story quest with a number line and a typed answer, Chapter 2 is a platform run, and Chapter 3 is a meteor blaster. Allow about 7 minutes per chapter, 3 minutes for the journal and 5 for the boss. Watch for students who add the denominators.",
+  "sources": [
+    {
+      "title": "Fractions - Khan Academy",
+      "url": "https://www.khanacademy.org/math/arithmetic/fraction-arithmetic"
+    },
+    {
+      "title": "Fraction - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Fraction"
+    }
+  ],
+  "image": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/White_slice_and_supreme_slice.jpg/1280px-White_slice_and_supreme_slice.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "alt": "Pizza by the slice",
+    "credit": "Afshin Darian / CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:White_slice_and_supreme_slice.jpg"
+  },
+  "play_mode": "Individual",
+  "num_teams": 2,
+  "research_notes": "",
+  "language": "English"
+}

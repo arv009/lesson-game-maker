@@ -5,7 +5,9 @@ Run:  python app.py   then open http://127.0.0.1:5050
 
 import json
 import re
+import threading
 import time
+import uuid
 from pathlib import Path
 
 import anthropic
@@ -42,30 +44,56 @@ def index():
     return render_template("index.html", games=_list_games())
 
 
+JOBS: dict[str, dict] = {}  # game-making jobs running in the background
+
+
+def _friendly_error(e: Exception) -> str:
+    if isinstance(e, anthropic.AuthenticationError):
+        return "No valid Claude API key. Set ANTHROPIC_API_KEY and restart the app."
+    if isinstance(e, anthropic.RateLimitError):
+        return "Too many requests right now. Wait a minute and try again."
+    if isinstance(e, anthropic.APIConnectionError):
+        return "Could not reach the Claude API. Check your internet connection."
+    if isinstance(e, anthropic.APIStatusError):
+        return f"Claude API error: {e.message}"
+    if "api_key" in str(e).lower() or "credentials" in str(e).lower():
+        return "No Claude API key found. Set ANTHROPIC_API_KEY and restart the app."
+    return str(e)
+
+
+def _run_job(job_id: str, info: dict) -> None:
+    job = JOBS[job_id]
+
+    def report(pct, msg, aim=None):
+        job.update(pct=float(pct), msg=msg, aim=float(aim if aim is not None else pct), at=time.time())
+
+    try:
+        game = build_game(info, report)
+        game["teacher_input"] = info
+        game_id = f"{_slug(info['topic'])}-{int(time.time())}"
+        (GAMES_DIR / f"{game_id}.json").write_text(json.dumps(game, indent=2, ensure_ascii=False))
+        job.update(done=True, id=game_id, pct=100, msg="Your game is ready")
+    except Exception as e:  # noqa: BLE001 - shown to the teacher
+        job.update(done=True, error=_friendly_error(e))
+
+
 @app.post("/api/generate")
 def generate():
     info = request.get_json(force=True) or {}
     if not info.get("topic", "").strip() or not info.get("grade_level", "").strip():
         return jsonify(error="Please give the lesson topic and grade level."), 400
-    try:
-        game = build_game(info)
-    except anthropic.AuthenticationError:
-        return jsonify(error="No valid Claude API key. Set ANTHROPIC_API_KEY and restart the app."), 401
-    except anthropic.RateLimitError:
-        return jsonify(error="Too many requests right now. Wait a minute and try again."), 429
-    except anthropic.APIConnectionError:
-        return jsonify(error="Could not reach the Claude API. Check your internet connection."), 502
-    except anthropic.APIStatusError as e:
-        return jsonify(error=f"Claude API error: {e.message}"), 502
-    except Exception as e:  # validation errors, refusals, etc.
-        if "api_key" in str(e).lower() or "credentials" in str(e).lower():
-            return jsonify(error="No Claude API key found. Set ANTHROPIC_API_KEY and restart the app."), 401
-        return jsonify(error=str(e)), 500
+    job_id = uuid.uuid4().hex
+    JOBS[job_id] = {"pct": 0, "msg": "Getting started", "aim": 5, "at": time.time(), "done": False}
+    threading.Thread(target=_run_job, args=(job_id, info), daemon=True).start()
+    return jsonify(job=job_id)
 
-    game["teacher_input"] = info
-    game_id = f"{_slug(info['topic'])}-{int(time.time())}"
-    (GAMES_DIR / f"{game_id}.json").write_text(json.dumps(game, indent=2, ensure_ascii=False))
-    return jsonify(id=game_id)
+
+@app.get("/api/progress/<job_id>")
+def progress(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        return jsonify(error="That job was not found. Please try again."), 404
+    return jsonify(job)
 
 
 def _load(game_id: str) -> dict:

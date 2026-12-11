@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <title>Answer key · {{ game.title }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body, {delimiters: [{left: '\\(', right: '\\)', display: false}, {left: '\\[', right: '\\]', display: true}]})"></script>
 </head>
 <body class="intake key">
 <main class="wrap">
@@ -18,8 +22,8 @@
   {% if game.guide %}<p><b>Guide character:</b> {{ game.guide.name }}, {{ game.guide.role }}</p>{% endif %}
   {% for ch in game.chapters or [] %}
   <h2>Chapter {{ loop.index }}: {{ ch.title }}</h2>
-  <p class="muted">{{ ch.objective }}</p>
-  <p><b>Taught:</b> {% for b in ch.beats if b.kind == 'lesson' %}{{ b.key_term or b.text }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+  <p class="muted">{{ ch.objective }}{% if ch.game_type %} | Game: {{ ch.game_type | replace('_', ' ') }}{% endif %}</p>
+  <p><b>Taught:</b> {% for b in ch.beats if b.kind == 'lesson' %}{{ b.key_term or b.text }}{% if b.formula %} (\( {{ b.formula }} \)){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>
   <ol>
     {% for b in ch.beats if b.kind == 'question' %}
     <li><b>{{ b.question }}</b><br>Answer: <mark>{{ b.answer }}</mark><br><span class="muted">{{ b.explanation }}</span></li>
