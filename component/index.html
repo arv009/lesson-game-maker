@@ -7,7 +7,18 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <style id="game-css"></style>
-<style>html, body { height: 100%; } body.game { min-height: 100%; }</style>
+<style>
+/* The frame grows to fit the game, so the page scrolls as one (no inner scrollbar). */
+html, body { height: auto !important; overflow: hidden; }
+body.game { min-height: 640px !important; }
+/* Pop-ups stay in the part of the game the player can see (set from the page's scroll). */
+:root { --vis-top: 0px; --vis-h: 100vh; }
+#confetti { position: absolute !important; inset: auto !important; left: 0 !important; right: 0 !important; top: var(--vis-top) !important; height: var(--vis-h) !important; width: 100% !important; }
+.score-pop { position: absolute !important; top: calc(var(--vis-top) + var(--vis-h) * .4) !important; }
+.banner { position: absolute !important; top: calc(var(--vis-top) + var(--vis-h) * .28) !important; }
+.countdown { position: absolute !important; inset: auto !important; left: 0 !important; right: 0 !important; top: var(--vis-top) !important; height: var(--vis-h) !important; }
+.hud { position: relative !important; }
+</style>
 </head>
 <body class="game">
 <header class="hud">
@@ -44,8 +55,48 @@ window.addEventListener('message', function (event) {
   const code = document.createElement('script');
   code.textContent = a.js;
   document.body.appendChild(code);
-  toStreamlit('streamlit:setFrameHeight', {height: a.height || 1050});
+  fitFrame();
 });
+
+// Keep the frame exactly as tall as the game.
+let lastHeight = 0;
+function fitFrame() {
+  const h = Math.max(640, Math.ceil(document.body.scrollHeight));
+  if (Math.abs(h - lastHeight) > 2) { lastHeight = h; toStreamlit('streamlit:setFrameHeight', {height: h}); }
+}
+new ResizeObserver(fitFrame).observe(document.body);
+new MutationObserver(fitFrame).observe(document.body, {childList: true, subtree: true});
+setInterval(fitFrame, 1000); // images and formulas that load late
+
+// The page around the frame scrolls now, so track which part of the game is on screen.
+let host = null;
+try { host = window.frameElement && window.parent; } catch (e) { host = null; }
+function trackView() {
+  if (!host) return;
+  try {
+    const r = window.frameElement.getBoundingClientRect();
+    const top = Math.max(0, -r.top);
+    const h = Math.max(200, Math.min(r.bottom, host.innerHeight) - Math.max(r.top, 0));
+    document.documentElement.style.setProperty('--vis-top', top + 'px');
+    document.documentElement.style.setProperty('--vis-h', h + 'px');
+  } catch (e) { /* keep the defaults */ }
+}
+if (host) {
+  try {
+    host.addEventListener('scroll', trackView, true);
+    host.addEventListener('resize', trackView);
+  } catch (e) { host = null; }
+  setInterval(trackView, 500);
+  trackView();
+}
+
+// When the game moves to a new screen it scrolls to the top; scroll the page to the game's top instead.
+window.scrollTo = function () {
+  try {
+    const r = window.frameElement.getBoundingClientRect();
+    if (r.top < 0) window.frameElement.scrollIntoView({block: 'start', behavior: 'smooth'});
+  } catch (e) { /* not reachable: nothing to do */ }
+};
 toStreamlit('streamlit:componentReady', {apiVersion: 1});
 </script>
 </body>
