@@ -1,8 +1,19 @@
 # Lesson Game Maker
 
 Turn any math lesson into an interactive story game that teaches. The teacher answers a few
-questions, Claude researches the topic on the web, and the app writes a story where the
-student is the hero and a guide character teaches them one idea at a time.
+questions, Claude researches the topic on the web, and the app writes a story set in the
+Philippines where the student is the hero and a guide character teaches them one idea at a time.
+
+- **Teacher and student accounts**: teachers make games and get a 6-letter code for each one.
+  Students log in, type the code to join, and only see their games (no answer keys, no game maker).
+- **Built to compete**: a leaderboard for every game, a class ranking, XP and levels (Rookie to
+  Grandmaster), a trophy case of badges, and a daily play streak. Teachers see every student's
+  plays, best score and accuracy, and can open or close a game.
+- **Made for learning gaps**: very simple sentences, every math word explained, small steps,
+  an easy first question in every chapter, an "Explain it more simply" button on every lesson,
+  and an option for English with Filipino support.
+- **Philippine stories**: Filipino names, places (barangays, Bohol, Banaue, the palengke) and
+  everyday problems with pesos, jeepney fares, rice and kakanin.
 
 - **Real math notation**: formulas, fractions and equations are drawn as real math (KaTeX),
   never written out in words.
@@ -22,17 +33,16 @@ student is the hero and a guide character teaches them one idea at a time.
   students open it in a browser and play with no internet. Scores are kept on each device.
 
 - **Real photos** from Wikipedia / Wikimedia Commons (free licenses, credited on screen)
-- **Narrator voice** that reads the story, lessons, questions and feedback using the most
-  natural voice on the device. For the most human sound on a Mac, download a Premium or
-  Enhanced voice in System Settings > Accessibility > Spoken Content > System Voice.
 - **Scoring**: points, speed bonus, streak combos, perfect-level bonus, matching time bonus,
   double-point boss battle, ranks, badges and a Hall of Fame (top 10 per game)
 
 ## What the app asks the teacher
-1. **The lesson** – topic*, subject, learning objectives, key vocabulary, lesson notes/textbook text, curriculum code
-2. **The students** – grade level/age*, prior knowledge & common struggles, difficulty, language
-3. **The game** – play mode (individual / teams / whole class), number of teams, theme, levels,
-   questions per level, class time, and whether to research the web
+Only the first two are required; everything else is optional.
+1. **The lesson** – math topic*, learning objectives, key formulas or words, lesson notes/textbook text, curriculum code
+2. **The students** – grade level*, where most students are (behind / mixed / on level / advanced),
+   prior knowledge & common struggles, language, difficulty
+3. **The game** – play mode, game types, Philippine story setting, chapters, questions per chapter,
+   class time, and whether to research the web
 
 Games are written by **Claude Haiku 5.5** (`claude-haiku-5-5`), Anthropic's fast, low-cost model,
 using web search for research.
@@ -43,17 +53,29 @@ pip install -r requirements.txt
 export ANTHROPIC_API_KEY=sk-ant-...      # from console.anthropic.com
 streamlit run streamlit_app.py
 ```
-A sample game (Photosynthesis) is included and plays without a key.
+A sample game (Fraction Fiesta in Bohol) is included; students can join it with the code `SAMPLE`.
 
 ## Deploy on Streamlit Community Cloud
 1. Go to https://share.streamlit.io and sign in with GitHub.
 2. Create app > pick this repo, branch `main`, main file `streamlit_app.py`.
 3. Under Advanced settings > Secrets, add:
    ```toml
-   ANTHROPIC_API_KEY = "sk-ant-..."
+   ANTHROPIC_API_KEY   = "sk-ant-..."
+   TEACHER_SIGNUP_CODE = "pick-a-secret-word"   # only people who know it can make teacher accounts
+   DATABASE_URL        = "postgresql://..."     # see below
    ```
-4. Deploy. Note: games made on the hosted app are kept only until the app restarts,
-   and Hall of Fame scores are saved in each player's browser.
+4. Deploy.
+
+### Keep accounts, games and scores when the app restarts (free)
+Streamlit Cloud wipes the app's own files whenever it restarts or goes to sleep. Without
+`DATABASE_URL`, accounts and scores live in a local SQLite file and are lost at that point.
+To keep them, use a free Postgres database, for example Supabase:
+1. Create a free project at https://supabase.com (save the database password it asks for).
+2. Click **Connect** at the top of the project, choose the **Session pooler** connection string
+   (it works from Streamlit Cloud), and copy it.
+3. Put your database password in place of `[YOUR-PASSWORD]` and paste the result as
+   `DATABASE_URL` in the app's Secrets. The tables are created automatically.
 
 ## Run the Flask version (optional)
-`python app.py`, then open http://127.0.0.1:5050. It saves games and a shared Hall of Fame on disk.
+`python app.py`, then open http://127.0.0.1:5050. It is the simple local version without accounts:
+it saves games and a shared Hall of Fame on disk.

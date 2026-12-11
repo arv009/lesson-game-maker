@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Streamlit component: plays a game and sends the final score back to the app. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<style id="game-css"></style>
+<style>html, body { height: 100%; } body.game { min-height: 100%; }</style>
+</head>
+<body class="game">
+<header class="hud">
+  <div class="hud-title" id="hud-title"></div>
+  <div class="progress"><div class="bar" id="progress"></div></div>
+  <div id="scores" class="scores"></div>
+  <button id="mute" class="toggle on">Sound: On</button>
+</header>
+<main id="stage" class="stage"></main>
+<canvas id="confetti"></canvas>
+<script>
+// Minimal Streamlit component protocol (no build step needed).
+function toStreamlit(type, extra) {
+  window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, extra || {}), '*');
+}
+let started = false;
+window.addEventListener('message', function (event) {
+  const msg = event.data;
+  if (!msg || msg.type !== 'streamlit:render' || started) return;
+  started = true; // later re-renders (e.g. new leaderboard) must not restart the game
+  const a = msg.args;
+  document.getElementById('game-css').textContent = a.css;
+  document.getElementById('hud-title').textContent = a.title;
+  const data = document.createElement('script');
+  data.type = 'application/json'; data.id = 'game-data'; data.textContent = a.game;
+  document.body.appendChild(data);
+  window.GAME_ID = a.game_id;
+  window.LOCAL_SCORES = true;
+  window.PLAYER_NAME = a.player || '';
+  window.LEADERBOARD = a.leaderboard || null;
+  if (a.report) window.REPORT_SCORE = function (result) {
+    toStreamlit('streamlit:setComponentValue', {value: result, dataType: 'json'});
+  };
+  const code = document.createElement('script');
+  code.textContent = a.js;
+  document.body.appendChild(code);
+  toStreamlit('streamlit:setFrameHeight', {height: a.height || 1050});
+});
+toStreamlit('streamlit:componentReady', {apiVersion: 1});
+</script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+"""Accounts, games, game codes, joins and scores.
+
+Uses DATABASE_URL when it is set (for example a free Supabase Postgres database, which keeps
+data when the hosted app restarts). Otherwise uses a local SQLite file, data/lesson_games.db.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from sqlalchemy import create_engine, text
+
+BASE = Path(__file__).parent
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, easy to read aloud
+PH = timezone(timedelta(hours=8))  # Philippine time, for daily streaks
+
+_engine = None
+
+
+def engine():
+    global _engine
+    if _engine is None:
+        url = os.environ.get("DATABASE_URL", "").strip()
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
+        if not url:
+            (BASE / "data").mkdir(exist_ok=True)
+            url = f"sqlite:///{BASE / 'data' / 'lesson_games.db'}"
+        _engine = create_engine(url, pool_pre_ping=True)
+        _create_tables()
+    return _engine
+
+
+def using_shared_database() -> bool:
+    return bool(os.environ.get("DATABASE_URL", "").strip())
+
+
+def _create_tables() -> None:
+    with _engine.begin() as c:
+        c.execute(text("""CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+            role TEXT NOT NULL, pw_hash TEXT NOT NULL, created BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS games (
+            id TEXT PRIMARY KEY, teacher_id TEXT, code TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+            data TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS joins (
+            student_id TEXT NOT NULL, game_id TEXT NOT NULL, joined BIGINT NOT NULL,
+            PRIMARY KEY (student_id, game_id))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS attempts (
+            id TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
+            score INTEGER NOT NULL, correct INTEGER NOT NULL, answered INTEGER NOT NULL,
+            best_streak INTEGER NOT NULL, stars INTEGER NOT NULL, boss INTEGER NOT NULL,
+            hints INTEGER NOT NULL, created BIGINT NOT NULL)"""))
+
+
+def _rows(sql: str, **params) -> list[dict]:
+    with engine().connect() as c:
+        return [dict(r._mapping) for r in c.execute(text(sql), params)]
+
+
+def _run(sql: str, **params) -> None:
+    with engine().begin() as c:
+        c.execute(text(sql), params)
+
+
+# ------------------------------------------------------------------ accounts
+def _hash(password: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 200_000).hex()
+    return f"{salt}${digest}"
+
+
+def create_user(username: str, name: str, password: str, role: str) -> dict:
+    username = username.strip().lower()
+    if not username.replace("_", "").replace(".", "").isalnum() or not 3 <= len(username) <= 30:
+        raise ValueError("Username must be 3 to 30 letters or numbers (no spaces).")
+    if len(password) < 4:
+        raise ValueError("Password must be at least 4 characters.")
+    if not name.strip():
+        raise ValueError("Please enter your name.")
+    if _rows("SELECT id FROM users WHERE username = :u", u=username):
+        raise ValueError("That username is taken. Try another one.")
+    user = {"id": uuid.uuid4().hex, "username": username, "name": name.strip()[:40], "role": role}
+    _run("INSERT INTO users (id, username, name, role, pw_hash, created) VALUES (:id, :u, :n, :r, :p, :t)",
+         id=user["id"], u=username, n=user["name"], r=role, p=_hash(password), t=int(time.time()))
+    return user
+
+
+def login(username: str, password: str) -> dict | None:
+    rows = _rows("SELECT * FROM users WHERE username = :u", u=username.strip().lower())
+    if not rows:
+        return None
+    salt = rows[0]["pw_hash"].split("$", 1)[0]
+    if not hmac.compare_digest(_hash(password, salt), rows[0]["pw_hash"]):
+        return None
+    return {k: rows[0][k] for k in ("id", "username", "name", "role")}
+
+
+# ------------------------------------------------------------------ games
+def _new_code() -> str:
+    while True:
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+        if not _rows("SELECT id FROM games WHERE code = :c", c=code):
+            return code
+
+
+def save_game(game_id: str, teacher_id: str | None, game: dict, code: str | None = None) -> str:
+    code = code or _new_code()
+    _run("INSERT INTO games (id, teacher_id, code, title, data, is_open, created) "
+         "VALUES (:id, :t, :c, :title, :d, 1, :now)",
+         id=game_id, t=teacher_id, c=code, title=game.get("title", "Math game"),
+         d=json.dumps(game, ensure_ascii=False), now=int(time.time()))
+    return code
+
+
+def ensure_sample(game_id: str, game: dict, code: str = "SAMPLE") -> None:
+    """The built-in demo game anyone can join with the code SAMPLE."""
+    if not _rows("SELECT id FROM games WHERE id = :id", id=game_id):
+        save_game(game_id, None, game, code)
+
+
+def get_game(game_id: str) -> dict | None:
+    rows = _rows("SELECT * FROM games WHERE id = :id", id=game_id)
+    return _game_row(rows[0]) if rows else None
+
+
+def _game_row(r: dict) -> dict:
+    return {"id": r["id"], "teacher_id": r["teacher_id"], "code": r["code"], "title": r["title"],
+            "is_open": bool(r["is_open"]), "created": r["created"], "data": json.loads(r["data"])}
+
+
+def teacher_games(teacher_id: str) -> list[dict]:
+    rows = _rows("SELECT * FROM games WHERE teacher_id = :t ORDER BY created DESC", t=teacher_id)
+    return [_game_row(r) for r in rows]
+
+
+def set_open(game_id: str, is_open: bool) -> None:
+    _run("UPDATE games SET is_open = :o WHERE id = :id", o=int(is_open), id=game_id)
+
+
+def delete_game(game_id: str) -> None:
+    for table, col in (("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
+        _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
+
+
+# ------------------------------------------------------------------ students
+def join_by_code(student_id: str, code: str) -> dict:
+    code = code.strip().upper().replace(" ", "")
+    rows = _rows("SELECT * FROM games WHERE code = :c", c=code)
+    if not rows:
+        raise ValueError("No game has that code. Check the code with your teacher.")
+    game = _game_row(rows[0])
+    if not game["is_open"]:
+        raise ValueError("Your teacher has closed this game for now.")
+    _run("INSERT INTO joins (student_id, game_id, joined) VALUES (:s, :g, :t) ON CONFLICT DO NOTHING",
+         s=student_id, g=game["id"], t=int(time.time()))
+    return game
+
+
+def student_games(student_id: str) -> list[dict]:
+    rows = _rows("SELECT g.* FROM games g JOIN joins j ON j.game_id = g.id "
+                 "WHERE j.student_id = :s ORDER BY j.joined DESC", s=student_id)
+    return [_game_row(r) for r in rows]
+
+
+def record_attempt(game_id: str, student_id: str, r: dict) -> bool:
+    """Saves one finished play-through. Returns False if it was already saved."""
+    run_id = str(r.get("run", ""))[:60]
+    if not run_id or _rows("SELECT id FROM attempts WHERE run_id = :r", r=run_id):
+        return False
+    _run("INSERT INTO attempts (id, run_id, game_id, student_id, score, correct, answered, best_streak, "
+         "stars, boss, hints, created) VALUES (:id, :run, :g, :s, :score, :c, :a, :bs, :st, :b, :h, :t)",
+         id=uuid.uuid4().hex, run=run_id, g=game_id, s=student_id,
+         score=max(0, min(int(r.get("score", 0)), 100_000)), c=int(r.get("correct", 0)),
+         a=int(r.get("answered", 0)), bs=int(r.get("best_streak", 0)), st=int(r.get("stars", 0)),
+         b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=int(time.time()))
+    return True
+
+
+# ------------------------------------------------------------------ leaderboards and progress
+def game_leaderboard(game_id: str, limit: int = 50) -> list[dict]:
+    """Best score of each student in one game, highest first."""
+    rows = _rows("""SELECT u.id AS student_id, u.name, a.score, a.correct, a.answered, a.stars, a.created,
+                (SELECT COUNT(*) FROM attempts x WHERE x.game_id = a.game_id AND x.student_id = a.student_id) AS plays
+            FROM attempts a JOIN users u ON u.id = a.student_id
+            WHERE a.game_id = :g AND a.score = (SELECT MAX(score) FROM attempts b
+                                                 WHERE b.game_id = a.game_id AND b.student_id = a.student_id)
+            ORDER BY a.score DESC, a.created ASC""", g=game_id)
+    seen, out = set(), []
+    for r in rows:  # ties on the same best score: keep the first
+        if r["student_id"] not in seen:
+            seen.add(r["student_id"])
+            out.append(r)
+    return out[:limit]
+
+
+def xp_of(student_id: str, teacher_id: str | None = None) -> int:
+    """XP = the sum of a student's best score in each game (optionally only one teacher's games)."""
+    rows = _rows("""SELECT a.game_id, MAX(a.score) AS best FROM attempts a JOIN games g ON g.id = a.game_id
+            WHERE a.student_id = :s GROUP BY a.game_id""" if teacher_id is None else
+                 """SELECT a.game_id, MAX(a.score) AS best FROM attempts a JOIN games g ON g.id = a.game_id
+            WHERE a.student_id = :s AND g.teacher_id = :t GROUP BY a.game_id""", s=student_id, t=teacher_id)
+    return sum(int(r["best"]) for r in rows)
+
+
+def class_ranking(teacher_id: str | None) -> list[dict]:
+    """Every student who played this teacher's games, ranked by XP from those games."""
+    rows = _rows("""SELECT a.student_id, u.name, a.game_id, MAX(a.score) AS best FROM attempts a
+            JOIN games g ON g.id = a.game_id JOIN users u ON u.id = a.student_id
+            WHERE """ + ("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t") +
+                 " GROUP BY a.student_id, u.name, a.game_id", t=teacher_id)
+    totals: dict[str, dict] = {}
+    for r in rows:
+        t = totals.setdefault(r["student_id"], {"student_id": r["student_id"], "name": r["name"], "xp": 0, "games": 0})
+        t["xp"] += int(r["best"])
+        t["games"] += 1
+    return sorted(totals.values(), key=lambda t: -t["xp"])
+
+
+def student_attempts(student_id: str) -> list[dict]:
+    return _rows("SELECT a.*, g.title FROM attempts a JOIN games g ON g.id = a.game_id "
+                 "WHERE a.student_id = :s ORDER BY a.created DESC", s=student_id)
+
+
+def game_results(game_id: str) -> list[dict]:
+    """Per-student summary for the teacher: plays, best score, average accuracy."""
+    rows = _rows("SELECT a.*, u.name, u.username FROM attempts a JOIN users u ON u.id = a.student_id "
+                 "WHERE a.game_id = :g ORDER BY a.created", g=game_id)
+    by: dict[str, dict] = {}
+    for r in rows:
+        s = by.setdefault(r["student_id"], {"Student": r["name"], "Username": r["username"], "Plays": 0,
+                                            "Best score": 0, "Correct": 0, "Answered": 0, "Last played": 0})
+        s["Plays"] += 1
+        s["Best score"] = max(s["Best score"], r["score"])
+        s["Correct"] += r["correct"]
+        s["Answered"] += r["answered"]
+        s["Last played"] = r["created"]
+    out = []
+    for s in by.values():
+        s["Accuracy"] = f"{round(100 * s['Correct'] / s['Answered'])}%" if s["Answered"] else "-"
+        s["Last played"] = datetime.fromtimestamp(s["Last played"], PH).strftime("%b %d, %I:%M %p")
+        del s["Correct"], s["Answered"]
+        out.append(s)
+    joined = _rows("SELECT COUNT(*) AS n FROM joins WHERE game_id = :g", g=game_id)[0]["n"]
+    return sorted(out, key=lambda s: -s["Best score"]), int(joined)
+
+
+def day_streak(student_id: str) -> int:
+    """How many days in a row (Philippine time) the student has finished a game, up to today."""
+    days = {datetime.fromtimestamp(r["created"], PH).date() for r in
+            _rows("SELECT created FROM attempts WHERE student_id = :s", s=student_id)}
+    today = datetime.now(PH).date()
+    day = today if today in days else today - timedelta(days=1)
+    streak = 0
+    while day in days:
+        streak += 1
+        day -= timedelta(days=1)
+    return streak
+
+
+LEVEL_TITLES = ["Rookie", "Explorer", "Problem Solver", "Number Ninja", "Math Champion", "Math Legend", "Grandmaster"]
+
+
+def level_info(xp: int) -> dict:
+    """Level n needs 500 * n * (n - 1) / 2 XP: 0, 500, 1500, 3000, 5000..."""
+    level = 1
+    while 250 * (level + 1) * level <= xp:
+        level += 1
+    start, nxt = 250 * level * (level - 1), 250 * (level + 1) * level
+    title = LEVEL_TITLES[min(len(LEVEL_TITLES) - 1, (level - 1) // 2)]
+    return {"level": level, "title": title, "into": xp - start, "need": nxt - start, "next_at": nxt}
+
+
+def badges(student_id: str) -> list[tuple[str, str, bool]]:
+    """(name, how to earn it, earned?) for the trophy case."""
+    att = student_attempts(student_id)
+    games_played = len({a["game_id"] for a in att})
+    top3 = any(any(r["student_id"] == student_id for r in game_leaderboard(g, 3)) for g in {a["game_id"] for a in att})
+    first_place = any((lb := game_leaderboard(g, 1)) and lb[0]["student_id"] == student_id for g in {a["game_id"] for a in att})
+    streak = day_streak(student_id)
+    return [
+        ("First Victory", "Finish your first game", bool(att)),
+        ("Boss Slayer", "Defeat a final boss", any(a["boss"] for a in att)),
+        ("Three Stars", "Get 3 stars in a game", any(a["stars"] >= 3 for a in att)),
+        ("Perfect Run", "Answer every question right", any(a["answered"] and a["correct"] == a["answered"] for a in att)),
+        ("On Fire", "Get 5 right in a row", any(a["best_streak"] >= 5 for a in att)),
+        ("No Hints Needed", "Finish a game without hints", any(a["hints"] == 0 for a in att)),
+        ("Explorer", "Play 3 different games", games_played >= 3),
+        ("Never Give Up", "Play the same game 3 times", any(sum(b["game_id"] == a["game_id"] for b in att) >= 3 for a in att)),
+        ("Podium", "Reach the top 3 of a leaderboard", top3),
+        ("Number One", "Reach first place on a leaderboard", first_place),
+        ("3-Day Streak", "Play 3 days in a row", streak >= 3),
+        ("Week Warrior", "Play 7 days in a row", streak >= 7),
+    ]

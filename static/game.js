@@ -3,7 +3,8 @@ const G = JSON.parse(document.getElementById('game-data').textContent);
 const GAME_ID = window.GAME_ID || location.pathname.split('/').pop();
 const LOCAL_SCORES = !!window.LOCAL_SCORES; // Streamlit: keep the Hall of Fame in this browser
 const stage = document.getElementById('stage');
-const TEAM_MODE = (G.play_mode || '').startsWith('Teams');
+const TEAM_MODE = !window.PLAYER_NAME && (G.play_mode || '').startsWith('Teams'); // logged-in students always play solo
+const RUN_ID = Math.random().toString(36).slice(2) + Date.now().toString(36); // one play-through
 const QUESTION_TIME = 30; // seconds; answering faster earns a speed bonus
 
 const state = {
@@ -88,7 +89,8 @@ new MutationObserver(() => {
   requestAnimationFrame(() => { mathQueued = false; mathify(document.body); });
 }).observe(document.body, {childList: true, subtree: true, characterData: true});
 let mathGaveUp = false;
-window.addEventListener('load', () => { mathGaveUp = !window.katex; mathify(document.body); });
+function mathReady() { mathGaveUp = !window.katex; mathify(document.body); }
+if (document.readyState === 'complete') setTimeout(mathReady, 300); else window.addEventListener('load', mathReady);
 
 // ---------- narrator (most human-sounding voice on this device) ----------
 const Narrator = {
@@ -277,7 +279,7 @@ function start() {
   const teamInputs = TEAM_MODE
     ? `<div class="teams-setup"><h3>Name your teams</h3>${Array.from({length: G.num_teams || 2}, (_, i) =>
         `<input class="team-name" value="Team ${i + 1}" maxlength="20">`).join('')}</div>`
-    : `<div class="teams-setup"><h3>Enter your name, hero</h3><input class="team-name" value="" placeholder="Your name" maxlength="20"></div>`;
+    : `<div class="teams-setup"><h3>Enter your name, hero</h3><input class="team-name" value="${esc(window.PLAYER_NAME || '')}" placeholder="Your name" maxlength="20" ${window.PLAYER_NAME ? 'readonly' : ''}></div>`;
   screen(`
     <div class="hero">${photo(G.image, 'cover')}
       <div class="hero-text"><div class="kicker">A ${esc(G.subject)} story for ${esc(G.grade_level)}</div>
@@ -348,6 +350,7 @@ function playBeat(ci, bi) {
         <p class="beat-text">${esc(b.text)}</p>
         ${b.formula ? `<div class="formula">${esc('\\[' + b.formula + '\\]')}</div>` : ''}
         ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
+        ${b.simpler ? `<button class="btn ghost small" id="simpler">Explain it more simply</button><div class="simpler" id="simpler-text" hidden>${esc(b.simpler)}</div>` : ''}
         ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
       </div>
       <button class="btn primary big" id="cont">Got it</button>`, 'lesson-screen');
@@ -360,6 +363,8 @@ function playBeat(ci, bi) {
       <button class="btn primary big" id="cont">Continue</button>`, 'story-screen');
     narrate(b.text, voiceFor(b.speaker || 'Narrator'));
   }
+  const simp = document.getElementById('simpler');
+  if (simp) simp.onclick = () => { document.getElementById('simpler-text').hidden = false; simp.remove(); sfx.click(); };
   const btn = document.getElementById('cont');
   btn.focus();
   btn.onclick = () => { sfx.click(); next(); };
@@ -998,10 +1003,17 @@ function showBossIntro() {
 const HOF_KEY = `lgm-scores-${GAME_ID}`;
 function localHof() { try { return JSON.parse(localStorage.getItem(HOF_KEY)) || []; } catch (_) { return []; } }
 async function loadHallOfFame() {
+  if (window.LEADERBOARD) return window.LEADERBOARD; // class leaderboard sent by the app
   if (LOCAL_SCORES) return localHof();
   try { return await (await fetch(`/api/scores/${GAME_ID}`)).json(); } catch (_) { return []; }
 }
 async function saveScores(entries) {
+  if (window.LEADERBOARD) { // the app saves the score; show where it lands (best score per player)
+    const when = new Date().toLocaleDateString('en-US', {month: 'short', day: '2-digit'});
+    const best = new Map(window.LEADERBOARD.map(h => [h.name, h]));
+    entries.forEach(e => { if (!best.has(e.name) || best.get(e.name).score < e.score) best.set(e.name, {...e, when}); });
+    return [...best.values()].sort((a, b) => b.score - a.score).slice(0, 10);
+  }
   if (LOCAL_SCORES) {
     const when = new Date().toLocaleDateString('en-US', {month: 'short', day: '2-digit'});
     const all = [...localHof(), ...entries.map(e => ({...e, when}))].sort((a, b) => b.score - a.score).slice(0, 10);
@@ -1032,6 +1044,8 @@ async function finale() {
   if (state.hintsUsed === 0) badges.push([ICON.bolt, 'No Hints Needed', 'Never used a hint']);
 
   const accuracy = Math.round(pct * 100);
+  if (window.REPORT_SCORE) window.REPORT_SCORE({run: RUN_ID, score: state.teams[0].score, correct: state.correct,
+    answered: state.answered, best_streak: state.bestStreak, stars, boss: state.bossBeaten, hints: state.hintsUsed});
   const entries = state.teams.map(t => ({name: t.name, score: t.score, accuracy}));
   const hof = await saveScores(entries);
   const top = Math.max(...state.teams.map(t => t.score));
@@ -1051,7 +1065,7 @@ async function finale() {
       : `<div class="final-score">Final score <b id="final">0</b></div>`}
     ${badges.length ? `<div class="badges">${badges.map(([ic, n, d]) =>
         `<div class="badge"><div class="b-icon">${ic}</div><b>${n}</b><small>${d}</small></div>`).join('')}</div>` : ''}
-    <div class="leaderboard hof"><h3>Hall of Fame</h3><ol>${hof.map(h =>
+    <div class="leaderboard hof"><h3>${window.LEADERBOARD ? 'Class leaderboard' : 'Hall of Fame'}</h3><ol>${hof.map(h =>
         `<li class="${entries.some(e => e.name === h.name && e.score === h.score) ? 'me' : ''}"><span>${esc(h.name)} <small>${h.accuracy}% | ${esc(h.when)}</small></span><b>${h.score}</b></li>`).join('')}</ol></div>
     ${state.bossBeaten && G.boss.defeat_text ? `<div class="storybook"><p>${esc(G.boss.defeat_text)}</p></div>` : ''}
     ${G.story_ending ? `<div class="storybook"><p>${esc(G.story_ending)}</p></div>` : ''}

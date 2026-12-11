@@ -1,15 +1,20 @@
-"""Lesson Game Maker - Streamlit version.
+"""Lesson Game Maker - Streamlit version with teacher and student accounts.
 
 Run locally:  streamlit run streamlit_app.py
-On Streamlit Community Cloud, add ANTHROPIC_API_KEY under App settings > Secrets.
+On Streamlit Community Cloud, add these under App settings > Secrets:
+  ANTHROPIC_API_KEY    = "..."   (needed to make games)
+  DATABASE_URL         = "..."   (recommended: a free Postgres database, so accounts and scores
+                                  are kept when the app restarts)
+  TEACHER_SIGNUP_CODE  = "..."   (recommended: only people who know it can make teacher accounts)
 """
 
-import html
 import json
 import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from html import escape
 from pathlib import Path
 
 import anthropic
@@ -17,20 +22,26 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 BASE = Path(__file__).parent
-GAMES_DIR = BASE / "games"
-GAMES_DIR.mkdir(exist_ok=True)
-
 st.set_page_config(page_title="Lesson Game Maker", layout="wide")
 
-# Use the key from Streamlit secrets when deployed, or the environment when local.
-try:
-    if "ANTHROPIC_API_KEY" in st.secrets:
-        os.environ["ANTHROPIC_API_KEY"] = st.secrets["ANTHROPIC_API_KEY"]
-except Exception:
-    pass  # no secrets file locally
+# Settings come from Streamlit secrets when deployed, or the environment when local.
+for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
+    try:
+        if name in st.secrets:
+            os.environ[name] = str(st.secrets[name])
+    except Exception:
+        pass  # no secrets file locally
 
+import db  # noqa: E402  (after DATABASE_URL is set)
 from game_builder import build_game  # noqa: E402  (after the key is set)
 from offline import game_page, offline_file_name  # noqa: E402
+
+game_component = components.declare_component("lgm_game", path=str(BASE / "component"))
+SAMPLE_ID = "sample-fractions"
+THEMES = ["Let the AI choose (Philippine setting)", "Island-hopping adventure in Palawan", "Barangay fiesta preparations",
+          "Sari-sari store business", "Rice terraces of Banaue", "Mayon Volcano expedition",
+          "Jeepney ride across the city", "Fishing village by the sea", "Mango and coconut farm",
+          "Saving the coral reef in Tubbataha", "Mystery in old Intramuros"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -38,15 +49,13 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "lesson"
 
 
-def list_games() -> list[tuple[str, dict]]:
-    games = []
-    paths = [p for p in GAMES_DIR.glob("*.json") if not p.name.endswith(".scores.json")]
-    for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
-        try:
-            games.append((path.stem, json.loads(path.read_text())))
-        except (json.JSONDecodeError, OSError):
-            continue
-    return games
+@st.cache_resource
+def seed_sample() -> bool:
+    """Puts the built-in sample game in the database (code SAMPLE) once."""
+    path = BASE / "games" / f"{SAMPLE_ID}.json"
+    if path.exists():
+        db.ensure_sample(SAMPLE_ID, json.loads(path.read_text()))
+    return True
 
 
 @st.cache_data(show_spinner="Preparing the offline file (photos and formulas included)...", max_entries=20)
@@ -60,10 +69,6 @@ def tex(text) -> str:
 
 
 def answer_key_md(g: dict) -> str:
-    return tex(_answer_key_md(g))
-
-
-def _answer_key_md(g: dict) -> str:
     def qs(items):
         return "\n".join(f"{i}. **{c['question']}**  \n   Answer: `{c['answer']}`. {c['explanation']}"
                          for i, c in enumerate(items, 1))
@@ -74,17 +79,18 @@ def _answer_key_md(g: dict) -> str:
     for n, ch in enumerate(g.get("chapters", []), 1):
         taught = "; ".join((b["key_term"] or b["text"]) + (f" (\\( {b['formula']} \\))" if b.get("formula") else "")
                            for b in ch["beats"] if b["kind"] == "lesson")
-        parts += [f"#### Chapter {n}: {ch['title']}", f"*{ch['objective']}*" + (f" | Game: {ch['game_type'].replace('_', ' ')}" if ch.get("game_type") else "") + f"  \n**Taught:** {taught}",
+        kind = f" | Game: {ch['game_type'].replace('_', ' ')}" if ch.get("game_type") else ""
+        parts += [f"#### Chapter {n}: {ch['title']}", f"*{ch['objective']}*{kind}  \n**Taught:** {taught}",
                   qs([b for b in ch["beats"] if b["kind"] == "question"]), "**Recap:** " + " ".join(ch["recap"])]
     for n, lvl in enumerate(g.get("levels", []), 1):  # games made before the story format
         parts += [f"#### Level {n}: {lvl['name']}", qs(lvl["challenges"])]
-    parts += ["#### Matching round", "\n".join(f"- **{p['term']}**: {p['definition']}" for p in g["matching_round"]),
+    parts += ["#### Field journal", "\n".join(f"- **{p['term']}**: {p['definition']}" for p in g["matching_round"]),
               f"#### Boss battle: {g['boss']['name']}", qs(g["boss"]["challenges"]),
               "#### Key takeaways", "\n".join(f"- {t}" for t in g.get("key_takeaways", [])),
               "#### Reflection questions", "\n".join(f"- {q}" for q in g["reflection_questions"])]
     if g.get("sources"):
         parts += ["#### Sources", "\n".join(f"- [{s['title']}]({s['url']})" for s in g["sources"])]
-    return "\n\n".join(parts)
+    return tex("\n\n".join(parts))
 
 
 def build_with_progress(info: dict) -> dict:
@@ -110,150 +116,406 @@ def build_with_progress(info: dict) -> dict:
     return game
 
 
-# ---------------------------------------------------------------- page
+def game_board_for_player(game_id: str) -> list[dict]:
+    """Top scores in the format the game's in-game leaderboard uses."""
+    return [{"name": r["name"], "score": r["score"],
+             "accuracy": round(100 * r["correct"] / r["answered"]) if r["answered"] else 0,
+             "when": datetime.fromtimestamp(r["created"], db.PH).strftime("%b %d")}
+            for r in db.game_leaderboard(game_id, 10)]
+
+
+def play(game: dict, player: str, report: bool, key: str):
+    """Shows a playable game. Returns the finished run's result (or None)."""
+    return game_component(
+        game=json.dumps(game["data"], ensure_ascii=False), game_id=game["id"], title=game["title"],
+        css=(BASE / "static" / "style.css").read_text(), js=(BASE / "static" / "game.js").read_text(),
+        player=player, leaderboard=game_board_for_player(game["id"]), report=report, height=1050,
+        key=key, default=None)
+
+
+MEDALS = {1: "gold", 2: "silver", 3: "bronze"}
+
+
+def board_html(rows: list[dict], me: str | None, value: str, label: str, sub=None) -> str:
+    if not rows:
+        return '<div class="lb-empty">No scores yet. Be the first on the board!</div>'
+    out = []
+    for i, r in enumerate(rows, 1):
+        mine = " me" if r.get("student_id") == me else ""
+        medal = f'<span class="lb-medal {MEDALS[i]}">{i}</span>' if i in MEDALS else f'<span class="lb-rank">{i}</span>'
+        extra = f'<small>{escape(sub(r))}</small>' if sub else ""
+        out.append(f'<div class="lb-row{mine}">{medal}<span class="lb-name">{escape(r["name"])}'
+                   f'{" (you)" if mine else ""}{extra}</span><b>{r[value]:,}</b><span class="lb-unit">{label}</span></div>')
+    return f'<div class="lb">{"".join(out)}</div>'
+
+
+def rank_message(rows: list[dict], me: str, value: str, unit: str = "points") -> str:
+    pos = next((i for i, r in enumerate(rows) if r["student_id"] == me), None)
+    if pos is None:
+        return "Finish a game to get on the leaderboard!"
+    if pos == 0:
+        lead = rows[0][value] - rows[1][value] if len(rows) > 1 else 0
+        return f"You are number 1 of {len(rows)}!" + (f" You lead by {lead:,} {unit}. Keep it up!" if lead else "")
+    ahead = rows[pos - 1]
+    gap = ahead[value] - rows[pos][value] + 1
+    return f"You are number {pos + 1} of {len(rows)}. Get {gap:,} more {unit} to pass {ahead['name']}!"
+
+
+def logout() -> None:
+    for k in list(st.session_state.keys()):
+        del st.session_state[k]
+
+
+def level_text(xp: int) -> str:
+    info = db.level_info(xp)
+    return f"Level {info['level']} {info['title']}"
+
+
+# ---------------------------------------------------------------- style
 st.markdown("""<style>
 .block-container { padding-top: 2rem; max-width: 1100px; }
-.lgm-hero { background: linear-gradient(135deg, #6d28d9, #db2777); color: #fff; padding: 1.4rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
-.lgm-hero h1 { color: #fff; margin: 0; font-size: 2rem; } .lgm-hero p { margin: .3rem 0 0; opacity: .9; }
-div[role="radiogroup"] { gap: .5rem; }
+.lgm-hero { background: linear-gradient(135deg, #6d28d9, #db2777); color: #fff; padding: 1.3rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
+.lgm-hero h1 { color: #fff; margin: 0; font-size: 2rem; } .lgm-hero p { margin: .3rem 0 0; opacity: .92; }
+div[role="radiogroup"] { gap: .5rem; flex-wrap: wrap; }
 div[role="radiogroup"] label { background: #f3f4f6; border-radius: 999px; padding: .45rem 1.2rem !important; font-weight: 700; cursor: pointer; }
 div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #6d28d9, #8b5cf6); color: #fff; }
 div[role="radiogroup"] label:has(input:checked) p { color: #fff !important; }
 div[role="radiogroup"] label > div:first-child { display: none; }
-</style><div class="lgm-hero"><h1>Lesson Game Maker</h1>
-<p>Tell me about your math lesson. I'll research it and turn it into a game.</p></div>""", unsafe_allow_html=True)
+.code-card { background: #111827; color: #fff; border-radius: 16px; padding: 1.2rem 1.6rem; text-align: center; }
+.code-card .code { font-size: 3.4rem; font-weight: 900; letter-spacing: .25em; color: #fde68a; font-family: ui-monospace, monospace; }
+.code-card p { margin: .2rem 0; opacity: .85; }
+.lb { display: flex; flex-direction: column; gap: .35rem; margin-bottom: 1rem; }
+.lb-row { display: flex; align-items: center; gap: .8rem; background: #f8fafc; border-radius: 12px; padding: .55rem .9rem; }
+.lb-row.me { background: #ede9fe; outline: 2px solid #8b5cf6; }
+.lb-row b { font-size: 1.15rem; } .lb-unit { color: #6b7280; font-size: .85rem; width: 2.4rem; }
+.lb-name { flex: 1; font-weight: 700; } .lb-name small { display: block; font-weight: 400; color: #6b7280; }
+.lb-medal, .lb-rank { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 900; flex-shrink: 0; }
+.lb-medal.gold { background: linear-gradient(135deg, #fde047, #ca8a04); color: #422006; box-shadow: 0 0 10px #facc15; }
+.lb-medal.silver { background: linear-gradient(135deg, #f1f5f9, #94a3b8); color: #1e293b; }
+.lb-medal.bronze { background: linear-gradient(135deg, #fdba74, #c2410c); color: #431407; }
+.lb-rank { background: #e5e7eb; color: #374151; }
+.lb-empty { background: #f8fafc; border-radius: 12px; padding: 1rem; text-align: center; color: #6b7280; margin-bottom: 1rem; }
+.player-card { background: linear-gradient(135deg, #1e1b4b, #4c1d95); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
+.player-card .lvl { width: 4.2rem; height: 4.2rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); color: #431407; display: grid; place-items: center; font-size: 1.7rem; font-weight: 900; box-shadow: 0 0 18px rgba(250,204,21,.6); }
+.player-card .who { flex: 1; min-width: 180px; } .player-card .who b { font-size: 1.3rem; } .player-card .who div { opacity: .9; }
+.xpbar { height: 12px; background: rgba(255,255,255,.2); border-radius: 999px; overflow: hidden; margin-top: .4rem; }
+.xpbar div { height: 100%; background: linear-gradient(90deg, #facc15, #f97316); border-radius: 999px; }
+.stat { text-align: center; min-width: 4.5rem; } .stat b { display: block; font-size: 1.5rem; } .stat span { font-size: .8rem; opacity: .8; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin-bottom: 1rem; }
+.bdg { border-radius: 14px; padding: .8rem; text-align: center; background: #fef3c7; border: 2px solid #f59e0b; }
+.bdg.locked { background: #f3f4f6; border-color: #e5e7eb; color: #9ca3af; }
+.bdg b { display: block; } .bdg small { display: block; margin-top: .2rem; }
+.bdg .ic { width: 2.2rem; height: 2.2rem; margin: 0 auto .3rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); }
+.bdg.locked .ic { background: #d1d5db; }
+</style>""", unsafe_allow_html=True)
 
-if "made" not in st.session_state:
-    st.session_state.made = {}  # games made in this browser session (backup if the disk is reset)
 
-games = list_games()
-on_disk = {gid for gid, _ in games}
-games = [(gid, g) for gid, g in st.session_state.made.items() if gid not in on_disk][::-1] + games
-
-if "view" not in st.session_state:
-    st.session_state.view = "make"
-ids = [gid for gid, _ in games]
-if st.session_state.get("chosen") not in ids:
-    st.session_state.chosen = ids[0] if ids else None
+def hero(subtitle: str) -> None:
+    st.markdown(f'<div class="lgm-hero"><h1>Lesson Game Maker</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
 
 
-def open_game(game_id: str) -> None:
-    """Button callback: jump to the Play view with this game selected."""
-    st.session_state.view = "play"
-    st.session_state.chosen = game_id
-    st.session_state.new_game = None
+seed_sample()
+user = st.session_state.get("user")
 
-
-st.radio(
-    "View", ["make", "play"], key="view", horizontal=True, label_visibility="collapsed",
-    format_func=lambda v: "Make a game" if v == "make" else f"Play a game ({len(games)})",
-)
-
-new = st.session_state.get("new_game")
-if st.session_state.view == "make" and new and new["id"] in ids:
-    with st.container(border=True):
-        msg, btn = st.columns([3, 1], vertical_alignment="center")
-        msg.markdown(f"**Your new game is ready:** {new['title']}")
-        btn.button("Play it now", type="primary", use_container_width=True,
-                   on_click=open_game, args=(new["id"],))
-
-if st.session_state.view == "make":
-    with st.form("intake"):
-        st.subheader("1. The lesson")
-        topic = st.text_input("What math lesson is it? *", placeholder="e.g. Adding fractions with unlike denominators, Area of rectangles, Integers")
-        objectives = st.text_area("What should students be able to do after the lesson?",
-                                  placeholder="e.g. Add and subtract fractions with unlike denominators; solve word problems with fractions")
-        key_terms = st.text_input("Key formulas, rules or words that must be in the game",
-                                  placeholder="e.g. least common denominator, A = l x w, equivalent fractions")
-        lesson_notes = st.text_area("Your lesson notes or textbook text (optional, but makes the game match your class)", height=140)
-        curriculum = st.text_input("Curriculum or standard (optional)", placeholder="e.g. DepEd MELC S6LT-IIa-b")
-
-        st.subheader("2. Your students")
-        c1, c2 = st.columns(2)
-        grade_level = c1.text_input("What grade level or age are your students? *", placeholder="e.g. Grade 6 (11-12 years old)")
-        difficulty = c2.selectbox("How hard should the game be?", ["Mixed (easy to hard)", "Easy", "Medium", "Hard"])
-        prior_knowledge = st.text_area("What do they already know, and where do they usually struggle?",
-                                       placeholder="e.g. They can add fractions with the same denominator. Many add the denominators too.")
-        language = st.text_input("Language of the game", value="English")
-
-        st.subheader("3. The game")
-        c1, c2 = st.columns(2)
-        play_mode = c1.selectbox("How will students play?", ["Individual (each student on a device)",
-                                                              "Teams (projected on the board)", "Whole class together (projected)"])
-        num_teams = c2.number_input("How many teams? (Teams mode only)", 2, 6, 2)
-        game_styles = st.multiselect(
-            "Game types to use (one per chapter, mixed)",
-            ["Story quest", "Platform run", "Meteor blaster"],
-            default=["Story quest", "Platform run", "Meteor blaster"],
-            help="Story quest: story questions, typed answers and number lines. "
-                 "Platform run: run and jump into the door with the right answer. "
-                 "Meteor blaster: zap the falling meteor with the right answer.")
-        theme = st.selectbox("Game theme / story setting", ["Space mission", "Jungle expedition", "Pirate treasure hunt",
-                                                            "Superhero academy", "Fantasy kingdom quest", "Detective mystery", "Let the AI choose"])
-        c1, c2, c3 = st.columns(3)
-        num_levels = c1.number_input("Number of chapters", 2, 6, 3)
-        questions_per_level = c2.number_input("Questions per chapter", 2, 6, 3)
-        duration = c3.number_input("Class time (minutes)", 10, 120, 30)
-        do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
-        submitted = st.form_submit_button("Make my game", type="primary", use_container_width=True)
-
-    if submitted:
-        if not topic.strip() or not grade_level.strip():
-            st.error("Please give the lesson topic and grade level.")
-        else:
-            styles = {"Story quest": "story_quest", "Platform run": "platform_run", "Meteor blaster": "meteor_blaster"}
-            info = dict(topic=topic, subject="Mathematics", objectives=objectives,
-                        game_styles=", ".join(styles[x] for x in game_styles) or "story_quest, platform_run, meteor_blaster", key_terms=key_terms,
-                        lesson_notes=lesson_notes, curriculum=curriculum, grade_level=grade_level,
-                        difficulty=difficulty, prior_knowledge=prior_knowledge, language=language,
-                        play_mode=play_mode, num_teams=int(num_teams),
-                        theme="" if theme == "Let the AI choose" else theme,
-                        num_levels=int(num_levels), questions_per_level=int(questions_per_level),
-                        duration=int(duration), do_research=do_research)
-            try:
-                game = build_with_progress(info)
-            except anthropic.AuthenticationError:
-                st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
-            except anthropic.RateLimitError:
-                st.error("Too many requests right now. Wait a minute and try again.")
-            except anthropic.APIConnectionError:
-                st.error("Could not reach the Claude API. Check the internet connection.")
-            except anthropic.APIStatusError as e:
-                st.error(f"Claude API error: {e.message}")
-            except Exception as e:
-                msg = str(e)
-                if "api_key" in msg.lower() or "credentials" in msg.lower() or "auth" in msg.lower():
-                    st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets (or your environment).")
-                else:
-                    st.error(f"Something went wrong: {msg}")
+# ================================================================ sign in
+if not user:
+    hero("Math story games for your class. Teachers make games, students play and climb the leaderboard.")
+    who = st.radio("I am a", ["Student", "Teacher"], horizontal=True, key="who")
+    role = who.lower()
+    left, right = st.columns(2)
+    with left, st.form("login"):
+        st.subheader(f"{who} log in")
+        u = st.text_input("Username")
+        p = st.text_input("Password", type="password")
+        if st.form_submit_button("Log in", type="primary", width="stretch"):
+            found = db.login(u, p)
+            if not found:
+                st.error("Wrong username or password.")
+            elif found["role"] != role:
+                st.error(f"This is a {found['role']} account. Choose \"{found['role'].title()}\" above.")
             else:
-                game["teacher_input"] = info
-                game_id = f"{slug(topic)}-{int(time.time())}"
+                st.session_state.user = found
+                st.rerun()
+    with right, st.form("signup"):
+        st.subheader(f"New {role}? Create an account")
+        n = st.text_input("Your name" if role == "student" else "Your name (students will see it)",
+                          placeholder="e.g. Juan Dela Cruz" if role == "student" else "e.g. Ms. Reyes")
+        u2 = st.text_input("Choose a username", placeholder="letters and numbers, no spaces")
+        p2 = st.text_input("Choose a password", type="password", help="At least 4 characters. Write it down!")
+        need_code = role == "teacher" and bool(os.environ.get("TEACHER_SIGNUP_CODE"))
+        tcode = st.text_input("Teacher sign-up code", type="password",
+                              help="Ask the person who runs this app.") if need_code else ""
+        if st.form_submit_button("Create account", width="stretch"):
+            if need_code and tcode.strip() != os.environ["TEACHER_SIGNUP_CODE"].strip():
+                st.error("That teacher sign-up code is not right.")
+            else:
                 try:
-                    (GAMES_DIR / f"{game_id}.json").write_text(json.dumps(game, indent=2, ensure_ascii=False))
-                except OSError:
-                    pass  # still playable from this session
-                st.session_state.made[game_id] = game
-                st.session_state.new_game = {"id": game_id, "title": game["title"]}
-                st.session_state.chosen = game_id
-                st.rerun()  # reload so the new game is listed and the Play button shows
+                    st.session_state.user = db.create_user(u2, n, p2, role)
+                    st.rerun()
+                except ValueError as e:
+                    st.error(str(e))
+    if not db.using_shared_database():
+        st.caption("Note for the app owner: accounts are stored on this server only. On Streamlit Cloud they are "
+                   "lost when the app restarts. Add a DATABASE_URL secret to keep them (see the README).")
+    st.stop()
 
-else:
-    if not games:
-        st.info("No games yet. Make one in the first tab.")
-    else:
-        titles = {gid: f"{g.get('title', gid)}  ({g.get('grade_level', '')})" for gid, g in games}
-        chosen = st.selectbox("Choose a game", ids, key="chosen", format_func=titles.get)
-        game = dict(games)[chosen]
-        components.html(game_page(chosen, game), height=1050, scrolling=True)
+# ================================================================ signed in
+top_l, top_r = st.columns([5, 1], vertical_alignment="center")
+top_r.button("Log out", on_click=logout, width="stretch")
+
+# ---------------------------------------------------------------- teacher
+if user["role"] == "teacher":
+    with top_l:
+        hero(f"Welcome, {user['name']}. Make math games and share their codes with your students.")
+    mine = db.teacher_games(user["id"])
+    if "t_view" not in st.session_state:
+        st.session_state.t_view = "games" if mine else "make"
+
+    def open_teacher_game(game_id: str) -> None:
+        st.session_state.t_view = "games"
+        st.session_state.t_game = game_id
+        st.session_state.t_new = None
+
+    st.radio("View", ["make", "games"], key="t_view", horizontal=True, label_visibility="collapsed",
+             format_func=lambda v: "Make a game" if v == "make" else f"My games ({len(mine)})")
+
+    new = st.session_state.get("t_new")
+    if new and st.session_state.t_view == "make":
         with st.container(border=True):
-            info, btn = st.columns([3, 1], vertical_alignment="center")
-            info.markdown("**Play without internet.** Download this game as one file, then share it by USB, "
-                          "Bluetooth, Messenger or SHAREit. Students open it in a browser (Chrome works best) and play offline.")
-            btn.download_button("Download for offline play", data=offline_file(chosen, json.dumps(game, sort_keys=True)),
-                                file_name=offline_file_name(game), mime="text/html", type="primary",
-                                use_container_width=True)
-        with st.expander("Teacher's answer key"):
-            st.markdown(answer_key_md(game))
-        st.caption("Games made on the hosted app are kept only until the app restarts. "
-                   "Hall of Fame scores are saved in each player's browser.")
+            a, b = st.columns([3, 1], vertical_alignment="center")
+            a.markdown(f"**Your new game is ready:** {new['title']}  \nGame code for students: **{new['code']}**")
+            b.button("Open it", type="primary", width="stretch", on_click=open_teacher_game, args=(new["id"],))
+
+    if st.session_state.t_view == "make":
+        with st.form("intake"):
+            st.subheader("1. The lesson")
+            topic = st.text_input("What math lesson is it? *",
+                                  placeholder="e.g. Adding fractions with unlike denominators, Area of rectangles, Integers")
+            objectives = st.text_area("What should students be able to do after the lesson? (optional)",
+                                      placeholder="e.g. Add and subtract fractions with unlike denominators; solve word problems")
+            key_terms = st.text_input("Key formulas, rules or words that must be in the game (optional)",
+                                      placeholder="e.g. least common denominator, A = l x w, equivalent fractions")
+            lesson_notes = st.text_area("Your lesson notes or textbook text (optional, but makes the game match your class)", height=110)
+            curriculum = st.text_input("Curriculum or standard (optional)", placeholder="e.g. DepEd MELC M5NS-Ig-1")
+
+            st.subheader("2. Your students")
+            c1, c2 = st.columns(2)
+            grade_level = c1.text_input("What grade level are your students? *", placeholder="e.g. Grade 5")
+            student_level = c2.selectbox("Where are most of your students right now?", [
+                "Many are behind grade level (teach very simply)", "Mixed: some are behind",
+                "Most are on grade level", "Most are advanced"])
+            prior_knowledge = st.text_area("What do they already know, and where do they usually struggle? (optional)",
+                                           placeholder="e.g. They can add fractions with the same denominator. Many add the denominators too.")
+            c1, c2 = st.columns(2)
+            language = c1.selectbox("Language of the game", ["English", "English with Filipino support (Taglish)", "Filipino"])
+            difficulty = c2.selectbox("How hard should the questions be?", ["Mixed (easy to hard)", "Easy", "Medium", "Hard"])
+
+            st.subheader("3. The game")
+            c1, c2 = st.columns(2)
+            play_mode = c1.selectbox("How will students play?", ["Individual (each student on a device)",
+                                                                  "Teams (projected on the board)", "Whole class together (projected)"])
+            num_teams = c2.number_input("How many teams? (Teams mode only)", 2, 6, 2)
+            game_styles = st.multiselect(
+                "Game types to use (one per chapter, mixed)", ["Story quest", "Platform run", "Meteor blaster"],
+                default=["Story quest", "Platform run", "Meteor blaster"],
+                help="Story quest: story questions, typed answers and number lines. Platform run: run and jump "
+                     "into the block with the right answer. Meteor blaster: zap the meteor with the right answer.")
+            theme = st.selectbox("Story setting (all stories happen in the Philippines)", THEMES)
+            c1, c2, c3 = st.columns(3)
+            num_levels = c1.number_input("Number of chapters", 2, 6, 3)
+            questions_per_level = c2.number_input("Questions per chapter", 2, 6, 3)
+            duration = c3.number_input("Class time (minutes)", 10, 120, 30)
+            do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
+            submitted = st.form_submit_button("Make my game", type="primary", width="stretch")
+
+        if submitted:
+            if not topic.strip() or not grade_level.strip():
+                st.error("Please give the lesson topic and grade level.")
+            else:
+                styles = {"Story quest": "story_quest", "Platform run": "platform_run", "Meteor blaster": "meteor_blaster"}
+                info = dict(topic=topic, subject="Mathematics", objectives=objectives, key_terms=key_terms,
+                            game_styles=", ".join(styles[x] for x in game_styles) or "story_quest, platform_run, meteor_blaster",
+                            lesson_notes=lesson_notes, curriculum=curriculum, grade_level=grade_level,
+                            student_level=student_level, difficulty=difficulty, prior_knowledge=prior_knowledge,
+                            language="English with Filipino support" if language.startswith("English with") else language,
+                            play_mode=play_mode, num_teams=int(num_teams),
+                            theme="A place in the Philippines that fits the lesson" if theme.startswith("Let the AI") else theme,
+                            num_levels=int(num_levels), questions_per_level=int(questions_per_level),
+                            duration=int(duration), do_research=do_research)
+                try:
+                    game = build_with_progress(info)
+                except anthropic.AuthenticationError:
+                    st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
+                except anthropic.RateLimitError:
+                    st.error("Too many requests right now. Wait a minute and try again.")
+                except anthropic.APIConnectionError:
+                    st.error("Could not reach the Claude API. Check the internet connection.")
+                except anthropic.APIStatusError as e:
+                    st.error(f"Claude API error: {e.message}")
+                except Exception as e:  # noqa: BLE001 - shown to the teacher
+                    msg = str(e)
+                    if "api_key" in msg.lower() or "credentials" in msg.lower() or "auth" in msg.lower():
+                        st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets (or your environment).")
+                    else:
+                        st.error(f"Something went wrong: {msg}")
+                else:
+                    game["teacher_input"] = info
+                    game_id = f"{slug(topic)}-{int(time.time())}"
+                    code = db.save_game(game_id, user["id"], game)
+                    st.session_state.t_new = {"id": game_id, "code": code, "title": game["title"]}
+                    st.rerun()
+
+    elif not mine:
+        st.info("You have no games yet. Make one in Make a game.")
+
+    else:  # My games
+        ids = [g["id"] for g in mine]
+        if st.session_state.get("t_game") not in ids:
+            st.session_state.t_game = ids[0]
+        by_id = {g["id"]: g for g in mine}
+        gid = st.selectbox("Choose a game", ids, key="t_game",
+                           format_func=lambda i: f"{by_id[i]['title']}   (code {by_id[i]['code']})")
+        g = by_id[gid]
+        results, joined = db.game_results(gid)
+
+        left, right = st.columns([3, 2])
+        with left:
+            st.markdown(f"""<div class="code-card"><p>Game code for students</p><div class="code">{g['code']}</div>
+                <p>Students log in, click <b>Join a game</b>, and type this code.</p></div>""", unsafe_allow_html=True)
+        with right:
+            is_open = st.toggle("Game is open (students can join and play)", value=g["is_open"], key=f"open-{gid}")
+            if is_open != g["is_open"]:
+                db.set_open(gid, is_open)
+                st.rerun()
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Joined", joined)
+            m2.metric("Finished", len(results))
+            m3.metric("Plays", sum(r["Plays"] for r in results))
+
+        tabs = st.tabs(["Leaderboard", "Student results", "Class ranking", "Preview the game",
+                        "Answer key", "Offline file", "Delete"])
+        with tabs[0]:
+            st.markdown(board_html(db.game_leaderboard(gid), None, "score", "pts",
+                                   sub=lambda r: f"{r['plays']} play(s), "
+                                                 f"{round(100 * r['correct'] / r['answered']) if r['answered'] else 0}% correct"),
+                        unsafe_allow_html=True)
+        with tabs[1]:
+            if results:
+                st.dataframe(results, width="stretch", hide_index=True)
+            else:
+                st.info("No one has finished this game yet.")
+        with tabs[2]:
+            st.caption("All your students, ranked by XP from all of your games.")
+            st.markdown(board_html(db.class_ranking(user["id"]), None, "xp", "XP",
+                                   sub=lambda r: f"{level_text(r['xp'])}, {r['games']} game(s)"), unsafe_allow_html=True)
+        with tabs[3]:
+            st.caption("Try your game. Your scores here are not saved.")
+            play(g, user["name"], report=False, key=f"preview-{gid}")
+        with tabs[4]:
+            st.markdown(answer_key_md(g["data"]))
+        with tabs[5]:
+            st.markdown("Download this game as one file that plays **without internet**. Share it by USB, Bluetooth, "
+                        "Messenger or SHAREit. Scores from the offline file are not added to the leaderboard.")
+            st.download_button("Download for offline play", data=offline_file(gid, json.dumps(g["data"], sort_keys=True)),
+                               file_name=offline_file_name(g["data"]), mime="text/html", type="primary")
+        with tabs[6]:
+            st.warning("Deleting removes the game, its code and all of its scores. This cannot be undone.")
+            sure = st.checkbox("Yes, delete this game", key=f"sure-{gid}")
+            if st.button("Delete game", disabled=not sure, key=f"del-{gid}"):
+                db.delete_game(gid)
+                st.session_state.pop("t_game", None)
+                st.rerun()
+
+# ---------------------------------------------------------------- student
+else:
+    me = user["id"]
+    joined_games = db.student_games(me)
+    card_slot = top_l.empty()  # filled in at the end, so a score saved below shows right away
+
+    if "s_view" not in st.session_state:
+        st.session_state.s_view = "play" if joined_games else "join"
+    if st.session_state.get("s_jump"):
+        st.session_state.s_view = st.session_state.pop("s_jump")
+    st.radio("View", ["play", "join", "boards", "trophies"], key="s_view", horizontal=True, label_visibility="collapsed",
+             format_func={"play": "Play", "join": "Join a game", "boards": "Leaderboards", "trophies": "My trophies"}.get)
+
+    view = st.session_state.s_view
+    if view == "join":
+        with st.form("join"):
+            st.subheader("Join a game")
+            code = st.text_input("Type the game code from your teacher", max_chars=8, placeholder="e.g. K7M2QX")
+            if st.form_submit_button("Join", type="primary"):
+                try:
+                    game = db.join_by_code(me, code)
+                    st.session_state.s_game = game["id"]
+                    st.session_state.s_jump = "play"  # switch views on the next run
+                    st.rerun()
+                except ValueError as e:
+                    st.error(str(e))
+        st.caption("No code yet? Try the practice game with the code SAMPLE.")
+
+    elif not joined_games:
+        st.info("You have no games yet. Click Join a game and type the code from your teacher.")
+
+    elif view == "play":
+        ids = [g["id"] for g in joined_games]
+        by_id = {g["id"]: g for g in joined_games}
+        if st.session_state.get("s_game") not in ids:
+            st.session_state.s_game = ids[0]
+        gid = st.selectbox("Choose a game", ids, key="s_game", format_func=lambda i: by_id[i]["title"])
+        g = by_id[gid]
+        if not g["is_open"]:
+            st.warning("Your teacher has closed this game for now.")
+        else:
+            result = play(g, user["name"], report=True, key=f"play-{gid}")
+            if result and db.record_attempt(gid, me, result):
+                st.toast(f"Score saved: {int(result.get('score', 0)):,} points!")
+            board = db.game_leaderboard(gid)
+            st.subheader("Leaderboard")
+            st.markdown(f"**{rank_message(board, me, 'score')}**")
+            st.markdown(board_html(board, me, "score", "pts", sub=lambda r: f"{r['plays']} play(s)"), unsafe_allow_html=True)
+            with st.expander("Play without internet"):
+                st.markdown("Download this game to play it offline (for example at home). "
+                            "Offline scores are not added to the leaderboard.")
+                st.download_button("Download for offline play", data=offline_file(gid, json.dumps(g["data"], sort_keys=True)),
+                                   file_name=offline_file_name(g["data"]), mime="text/html")
+
+    elif view == "boards":
+        teachers = []
+        for g in joined_games:
+            if g["teacher_id"] not in teachers:
+                teachers.append(g["teacher_id"])
+        for t in teachers:
+            ranking = db.class_ranking(t)
+            st.subheader("Class ranking" if t else "Practice game ranking")
+            st.markdown(f"**{rank_message(ranking, me, 'xp', 'XP')}**")
+            st.markdown(board_html(ranking, me, "xp", "XP", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
+        st.subheader("Game leaderboards")
+        for g in joined_games:
+            with st.expander(g["title"]):
+                st.markdown(board_html(db.game_leaderboard(g["id"]), me, "score", "pts"), unsafe_allow_html=True)
+
+    else:  # trophies
+        st.subheader("Trophy case")
+        cards = "".join(f'<div class="bdg{"" if got else " locked"}"><div class="ic"></div><b>{escape(n)}</b><small>{escape(d)}</small></div>'
+                        for n, d, got in db.badges(me))
+        st.markdown(f'<div class="badges">{cards}</div>', unsafe_allow_html=True)
+        st.subheader("My games played")
+        history = db.student_attempts(me)
+        if history:
+            st.dataframe([{"Game": a["title"], "Score": a["score"], "Correct": f"{a['correct']} of {a['answered']}",
+                           "Stars": a["stars"], "Played": datetime.fromtimestamp(a["created"], db.PH).strftime("%b %d, %I:%M %p")}
+                          for a in history], width="stretch", hide_index=True)
+        else:
+            st.info("Play a game to start filling your trophy case.")
+
+    xp = db.xp_of(me)
+    lvl = db.level_info(xp)
+    card_slot.markdown(f"""<div class="player-card"><div class="lvl">{lvl['level']}</div>
+        <div class="who"><b>{escape(user['name'])}</b><div>Level {lvl['level']} {lvl['title']}</div>
+          <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
+          <div style="font-size:.8rem">{xp:,} XP. {lvl['next_at'] - xp:,} XP to level {lvl['level'] + 1}</div></div>
+        <div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
+        <div class="stat"><b>{len(joined_games)}</b><span>games</span></div>
+        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div>""",
+                       unsafe_allow_html=True)

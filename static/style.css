@@ -293,3 +293,8 @@ fieldset.styles .opt { font-weight: 400; }
 .laser { position: absolute; height: 4px; background: #67e8f9; box-shadow: 0 0 12px #22d3ee; transform-origin: 0 50%; border-radius: 2px; }
 .sky.quake { animation: quake .3s; }
 @keyframes quake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+/* ---------- v5: simpler explanations, accounts ---------- */
+.simpler { background: #fef9c3; border-left: 6px solid #eab308; border-radius: 12px; padding: .7em 1em; margin: .6em 0; font-size: 1.1rem; line-height: 1.6; }
+#simpler { margin: .5em 0; }
+.hof li.me { background: #ede9fe; font-weight: 800; }

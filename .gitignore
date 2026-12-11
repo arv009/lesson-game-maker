@@ -6,3 +6,4 @@ games/*.scores.json
 .DS_Store
 .claude/
 .cache/
+data/

@@ -51,6 +51,7 @@ class Beat(Strict):
     formula: str  # lesson: the rule or formula in LaTeX, e.g. "A = l \\times w" (else "")
     example: str  # lesson: a real-life situation where it is used (else "")
     steps: List[str]  # lesson: a worked example, one step per item (else [])
+    simpler: str  # lesson: the same idea explained even more simply, for a student who did not get it (else "")
     question_type: Literal["multiple_choice", "true_false", "fill_blank", "number", "number_line", "none"]
     question: str
     choices: List[str]
@@ -146,6 +147,7 @@ def describe_request(info: dict) -> str:
         ("curriculum", "Curriculum or standard"),
         ("theme", "Game theme / setting"),
         ("difficulty", "Difficulty"),
+        ("student_level", "Students' current level"),
         ("num_levels", "Number of chapters"),
         ("questions_per_level", "Question beats per chapter"),
         ("play_mode", "Play mode"),
@@ -225,6 +227,18 @@ that they understood. It should feel like an adventure, not a worksheet.
 
 The student is the hero. A friendly guide character travels with them and teaches them.
 
+Philippine setting (always):
+- The whole story happens in the Philippines, in a real or realistic place students know: a
+  barangay, a town plaza, a public school, a palengke, a sari-sari store, a farm, a fishing village,
+  the rice terraces, Palawan, Mayon, Bohol, Manila, Cebu, Davao and so on. Use the teacher's theme
+  if given, but keep it Filipino.
+- The guide and other characters have Filipino names and roles (e.g. Lola Nena the sari-sari store
+  owner, Kuya Migs the jeepney driver, Ate Joy the barangay health worker, Mang Ramon the fisherman).
+- Problems use Filipino life: pesos, jeepney and tricycle fares, kilos of rice, mangoes, bibingka,
+  fiesta, basketball in the barangay court, typhoon preparations, planting palay, school supplies.
+- Respectful and positive, never stereotypes. The villain is a problem or a made-up trickster
+  (e.g. a typhoon, a trickster who mixes up prices), never a real group of people.
+
 How every chapter works (one chapter per requested level):
 - Beat 1 is a "story" beat: the narrator sets the scene and a problem the hero must solve with math.
 - Then "lesson" beats: the guide teaches ONE idea per beat. Explain it simply, give the key_term,
@@ -268,13 +282,28 @@ How to write math (very important):
 - Money uses the word or code (e.g. "50 pesos", "PHP 50"), never a dollar sign.
 - The answer field of number, number_line and fill_blank questions is plain text with no LaTeX.
 
+Teaching for learners who are behind (very important; many students have learning gaps):
+- Write so a student who reads two grade levels below the stated grade can follow. Short sentences
+  (about 12 words or fewer), common everyday words, one idea at a time.
+- Explain every math word the first time you use it ("The denominator is the bottom number").
+- Start each chapter by connecting to something students already know, then build up in small steps.
+- Use familiar Filipino daily life for examples and word problems: sari-sari store, jeepney or
+  tricycle fare, pesos, rice and kakanin, basketball, fiesta, sharing pandesal, the market, the farm.
+- Worked examples (steps) show every small step, never skip one. Use small, friendly numbers first.
+- Give 2 lesson beats before each question when the idea is new.
+- The first question in every chapter is easy so every student gets a win. Then increase slowly.
+- simpler: for every lesson beat, explain the same idea again even more simply, as if to a younger
+  child, using a picture-like comparison with real objects (1-3 sentences).
+- Hints are concrete ("Count the slices that are shaded"), never vague.
+- If the students' level says they are behind, go even slower and use even smaller numbers.
+
 Other rules:
 - Every fact and every answer must be mathematically correct. Work each problem out yourself
   and check the answer before writing it.
 - Write for the stated grade level: short sentences, familiar words, warm and exciting tone.
   Each beat's text is 1-4 sentences. Use the guide's name as speaker on lesson beats.
 - Unused fields: question_type "none", "" for strings, [] for lists, 0 for line_min, line_max, line_step.
-  Story beats leave key_term, formula, example and steps empty. Question beats leave them empty too.
+  Story beats leave key_term, formula, example, steps and simpler empty. Question beats leave them empty too.
 - Hints nudge without giving the answer. explanation shows how to solve it in 1-3 short steps,
   so a student who missed it learns the method.
 - matching_round: 5-6 pairs that match a term, formula or expression to its meaning or value
@@ -285,11 +314,14 @@ Other rules:
 - reflection_questions: 2-3 open questions about where this math is used in real life.
 - teacher_notes: how to run the game in the class time and play mode, and what to discuss after.
 - subject is "Mathematics".
-- Write all student-facing text in the requested language.
+- Write all student-facing text in the requested language. If it is "English with Filipino
+  support", write in simple English and add short Filipino explanations in parentheses for hard
+  ideas, e.g. "The denominator (ang ibaba ng fraction) tells how many equal parts."
 - Never use emoji anywhere.
 - image_query fields are short searches (2-4 plain words) for a REAL photograph on Wikipedia that
-  fits the math or the story (e.g. "pizza slices", "measuring tape", "abacus", "pyramid Giza",
-  "basketball court"). The boss image_query is a real thing that fits the villain."""
+  fits the story's Philippine setting or the math (e.g. "Banaue Rice Terraces", "jeepney Manila",
+  "sari-sari store", "Chocolate Hills Bohol", "bibingka", "Mayon Volcano"). The boss image_query is a
+  real thing that fits the villain (e.g. "typhoon satellite", "storm clouds")."""
 
 
 def _extract_json(text: str) -> str:
