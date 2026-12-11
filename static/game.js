@@ -11,7 +11,15 @@ const state = {
   teams: [], turn: 0, streak: 0, bestStreak: 0,
   correct: 0, answered: 0, hintsUsed: 0, levelPerfect: [],
   matchDone: false, bossBeaten: false, step: 0, totalSteps: 0, sound: true,
+  log: [],  // every answered question, for the teacher's dashboard
 };
+function logAnswer(q, opts, isRight, tries, secs, hintUsed, firstWrong, game) {
+  const cut = (v, n) => String(v ?? '').slice(0, n);
+  state.log.push({chapter: opts.levelIndex ?? null, boss: !!opts.boss, retry: !!q.retry, skill: cut(q.skill, 120),
+    question: cut(q.question, 300), answer: cut(q.answer, 120), type: q.type || '', game: game || 'quest',
+    first_try: !!isRight && tries === 1, correct: !!isRight, tries, hint: !!hintUsed, secs: Math.round(secs),
+    wrong: cut(firstWrong, 120)});
+}
 
 // ---------- helpers ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -334,6 +342,8 @@ function playBeat(ci, bi) {
   if (b.kind === 'question') {
     advance();
     const q = toQuestion(b), o = {label: `Chapter ${ci + 1}`, levelIndex: ci, teach: true, header, seed: ci * 31 + bi + 3};
+    const taught = C.beats.slice(0, bi).filter(x => x.kind === 'lesson' && x.key_term);
+    q.skill = taught.length ? taught[taught.length - 1].key_term : C.title;
     const hasChoices = ['multiple_choice', 'true_false'].includes(q.type) && q.choices.length >= 2;
     if (C.game_type === 'platform_run' && hasChoices) return platformQuestion(q, o, next);
     if (C.game_type === 'meteor_blaster' && hasChoices) return meteorQuestion(q, o, next);
@@ -388,7 +398,7 @@ function chapterComplete(ci) {
 let timerId;
 function askOne(q, opts, onDone) {
   const t0 = Date.now();
-  let hintUsed = false, tries = 0, locked = false;
+  let hintUsed = false, tries = 0, locked = false, firstWrong = '';
   const letters = 'ABCD';
   const shown = q.type === 'true_false' ? q.choices : shuffle(q.choices);
 
@@ -441,6 +451,7 @@ function askOne(q, opts, onDone) {
     tries++;
     const who = state.turn;
     const canRetry = opts.teach && !isRight && tries === 1;
+    if (!isRight && tries === 1) firstWrong = picked ?? document.getElementById('blank')?.value ?? '';
     const fb = document.getElementById('feedback');
 
     if (canRetry) {
@@ -464,6 +475,7 @@ function askOne(q, opts, onDone) {
     locked = true;
     clearInterval(timerId);
     const secs = (Date.now() - t0) / 1000;
+    logAnswer(q, opts, isRight, tries, secs, hintUsed, firstWrong, 'quest');
     state.answered++;
     let gained = 0;
     if (isRight) {
@@ -702,6 +714,7 @@ function platformQuestion(q, opts, onDone) {
     if (locked || b.state !== 'idle') return;
     b.bump = 10; tries++;
     const isRight = b.c === q.answer;
+    if (!isRight && tries === 1) opts.firstWrong = b.c;
     const fb = byId('feedback');
     if (!isRight && tries === 1) {
       b.state = 'wrong'; firstMiss(opts.levelIndex);
@@ -712,6 +725,7 @@ function platformQuestion(q, opts, onDone) {
     locked = true;
     b.state = isRight ? 'right' : 'wrong';
     if (!isRight) blocks.forEach(o => { if (o.c === q.answer) o.state = 'reveal'; });
+    logAnswer(q, opts, isRight, tries, (Date.now() - t0) / 1000, hintUsed, opts.firstWrong, 'platform');
     const gained = award(isRight, tries, (Date.now() - t0) / 1000, 90, hintUsed, opts.levelIndex);
     if (coinsGot) setTimeout(() => addPoints(state.turn, coinsGot * 10, `${coinsGot} coins`), 700);
     byId('hint')?.remove();
@@ -773,21 +787,21 @@ function platformQuestion(q, opts, onDone) {
     for (const c of coins) if (!c.got) { const k = Math.abs(Math.cos(t / 12 + c.x)); g.fillStyle = '#facc15'; g.beginPath(); g.ellipse(c.x, c.y, 9 * k + 1, 10, 0, 0, 7); g.fill(); g.fillStyle = '#fde68a'; g.fillRect(c.x - 1, c.y - 6, 2 * k, 8); }
     for (const e of blobs) {
       if (!e.alive && !e.squash) continue;
-      if (!e.alive) { e.squash--; g.fillStyle = '#a855f7'; rr(e.x, e.y + 18, e.w, 8, 4); continue; }
-      g.fillStyle = '#a855f7'; g.beginPath(); g.ellipse(e.x + 17, e.y + 16, 17, 14 + Math.sin(t / 6) * 2, 0, Math.PI, 0); g.fill(); g.fillRect(e.x, e.y + 16, e.w, 10);
+      if (!e.alive) { e.squash--; g.fillStyle = '#2563c9'; rr(e.x, e.y + 18, e.w, 8, 4); continue; }
+      g.fillStyle = '#2563c9'; g.beginPath(); g.ellipse(e.x + 17, e.y + 16, 17, 14 + Math.sin(t / 6) * 2, 0, Math.PI, 0); g.fill(); g.fillRect(e.x, e.y + 16, e.w, 10);
       g.fillStyle = '#fff'; g.fillRect(e.x + 8, e.y + 8, 6, 7); g.fillRect(e.x + 20, e.y + 8, 6, 7);
       g.fillStyle = '#111'; g.fillRect(e.x + (e.vx < 0 ? 8 : 11), e.y + 10, 3, 4); g.fillRect(e.x + (e.vx < 0 ? 20 : 23), e.y + 10, 3, 4);
     }
     for (const b of blocks) {
       const y = b.y - (b.bump ? Math.sin(b.bump / 10 * Math.PI) * 10 : 0);
-      g.fillStyle = {idle: '#7c3aed', wrong: '#9f1239', right: '#f59e0b', reveal: '#16a34a'}[b.state];
+      g.fillStyle = {idle: '#0038A8', wrong: '#9f1239', right: '#f59e0b', reveal: '#16a34a'}[b.state];
       if (b.state === 'reveal' && Math.floor(t / 15) % 2) g.fillStyle = '#4ade80';
       rr(b.x, y, b.w, b.h, 8);
       g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; g.strokeRect(b.x + 4, y + 4, b.w - 8, b.h - 8);
     }
     if (!(P.inv && Math.floor(t / 4) % 2)) { // the hero: an explorer with a scarf
       const px = P.x, py = P.y, f = P.face;
-      g.fillStyle = '#ef4444'; g.beginPath(); g.moveTo(px + 13 - f * 6, py + 16); g.lineTo(px + 13 - f * (20 + Math.abs(P.vx) * 2), py + 20 + Math.sin(t / 4) * 3); g.lineTo(px + 13 - f * 6, py + 24); g.fill();
+      g.fillStyle = '#F9423A'; g.beginPath(); g.moveTo(px + 13 - f * 6, py + 16); g.lineTo(px + 13 - f * (20 + Math.abs(P.vx) * 2), py + 20 + Math.sin(t / 4) * 3); g.lineTo(px + 13 - f * 6, py + 24); g.fill();
       g.fillStyle = '#0ea5e9'; rr(px + 2, py + 14, 22, 18, 6);
       g.fillStyle = '#1e293b'; const step = P.ground && Math.abs(P.vx) > 0.5 ? Math.sin(t / 3) * 4 : 0;
       g.fillRect(px + 5 + step, py + 30, 6, 8); g.fillRect(px + 15 - step, py + 30, 6, 8);
@@ -866,6 +880,7 @@ function meteorQuestion(q, opts, onDone) {
     if (locked || !r.alive) return;
     laser(r.el); tries++;
     const isRight = r.c === q.answer, fb = byId('feedback');
+    if (!isRight && tries === 1) opts.firstWrong = r.c;
     r.alive = false; r.el.disabled = true; r.el.classList.add(isRight ? 'boom' : 'dud');
     if (!isRight && tries === 1) {
       firstMiss(opts.levelIndex);
@@ -875,6 +890,7 @@ function meteorQuestion(q, opts, onDone) {
     }
     locked = true;
     rocks.forEach(o => { o.el.disabled = true; if (!isRight && o.c === q.answer) o.el.classList.add('reveal'); });
+    logAnswer(q, opts, isRight, tries, (Date.now() - t0) / 1000, hintUsed, opts.firstWrong, 'meteor');
     const gained = award(isRight, tries, (Date.now() - t0) / 1000, 30, hintUsed, opts.levelIndex);
     byId('hint')?.remove();
     fb.innerHTML = resultHTML(q, isRight, gained, tries);
@@ -1045,7 +1061,8 @@ async function finale() {
 
   const accuracy = Math.round(pct * 100);
   if (window.REPORT_SCORE) window.REPORT_SCORE({run: RUN_ID, score: state.teams[0].score, correct: state.correct,
-    answered: state.answered, best_streak: state.bestStreak, stars, boss: state.bossBeaten, hints: state.hintsUsed});
+    answered: state.answered, best_streak: state.bestStreak, stars, boss: state.bossBeaten, hints: state.hintsUsed,
+    answers: state.log});
   const entries = state.teams.map(t => ({name: t.name, score: t.score, accuracy}));
   const hof = await saveScores(entries);
   const top = Math.max(...state.teams.map(t => t.score));

@@ -62,6 +62,13 @@ def _create_tables() -> None:
             score INTEGER NOT NULL, correct INTEGER NOT NULL, answered INTEGER NOT NULL,
             best_streak INTEGER NOT NULL, stars INTEGER NOT NULL, boss INTEGER NOT NULL,
             hints INTEGER NOT NULL, created BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS answers (
+            id TEXT PRIMARY KEY, run_id TEXT NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
+            chapter INTEGER, boss INTEGER NOT NULL, retry INTEGER NOT NULL, skill TEXT NOT NULL,
+            question TEXT NOT NULL, answer TEXT NOT NULL, qtype TEXT NOT NULL, mode TEXT NOT NULL,
+            first_try INTEGER NOT NULL, correct INTEGER NOT NULL, tries INTEGER NOT NULL, hint INTEGER NOT NULL,
+            secs INTEGER NOT NULL, wrong TEXT NOT NULL, created BIGINT NOT NULL)"""))
+        c.execute(text("CREATE INDEX IF NOT EXISTS answers_game ON answers (game_id)"))
 
 
 def _rows(sql: str, **params) -> list[dict]:
@@ -150,7 +157,7 @@ def set_open(game_id: str, is_open: bool) -> None:
 
 
 def delete_game(game_id: str) -> None:
-    for table, col in (("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
+    for table, col in (("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
@@ -185,7 +192,59 @@ def record_attempt(game_id: str, student_id: str, r: dict) -> bool:
          score=max(0, min(int(r.get("score", 0)), 100_000)), c=int(r.get("correct", 0)),
          a=int(r.get("answered", 0)), bs=int(r.get("best_streak", 0)), st=int(r.get("stars", 0)),
          b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=int(time.time()))
+    _save_answers(run_id, game_id, student_id, r.get("answers"))
     return True
+
+
+def _save_answers(run_id: str, game_id: str, student_id: str, answers) -> None:
+    """Every question of one play-through, so the teacher can see where students struggle."""
+    if not isinstance(answers, list):
+        return
+    now, rows = int(time.time()), []
+    for a in answers[:200]:
+        if not isinstance(a, dict):
+            continue
+        ch = a.get("chapter")
+        rows.append(dict(id=uuid.uuid4().hex, run=run_id, g=game_id, s=student_id,
+                         ch=int(ch) if isinstance(ch, (int, float)) else None,
+                         boss=int(bool(a.get("boss"))), retry=int(bool(a.get("retry"))),
+                         skill=str(a.get("skill", ""))[:120], q=str(a.get("question", ""))[:300],
+                         ans=str(a.get("answer", ""))[:120], qt=str(a.get("type", ""))[:20],
+                         mode=str(a.get("game", ""))[:20], ft=int(bool(a.get("first_try"))),
+                         ok=int(bool(a.get("correct"))), tries=max(0, min(int(a.get("tries") or 0), 20)),
+                         hint=int(bool(a.get("hint"))), secs=max(0, min(int(a.get("secs") or 0), 3600)),
+                         wrong=str(a.get("wrong", ""))[:120], t=now))
+    if rows:
+        with engine().begin() as c:
+            c.execute(text("INSERT INTO answers (id, run_id, game_id, student_id, chapter, boss, retry, skill, "
+                           "question, answer, qtype, mode, first_try, correct, tries, hint, secs, wrong, created) "
+                           "VALUES (:id, :run, :g, :s, :ch, :boss, :retry, :skill, :q, :ans, :qt, :mode, :ft, "
+                           ":ok, :tries, :hint, :secs, :wrong, :t)"), rows)
+
+
+# ------------------------------------------------------------------ teacher dashboard data
+def teacher_roster(teacher_id: str) -> list[dict]:
+    """Every (student, game) pair where a student joined one of this teacher's games."""
+    return _rows("""SELECT u.id AS student_id, u.name, u.username, g.id AS game_id, g.title, j.joined
+            FROM joins j JOIN users u ON u.id = j.student_id JOIN games g ON g.id = j.game_id
+            WHERE g.teacher_id = :t ORDER BY u.name""", t=teacher_id)
+
+
+def teacher_attempts(teacher_id: str) -> list[dict]:
+    """Every finished play-through of this teacher's games."""
+    return _rows("""SELECT a.run_id, a.game_id, g.title, a.student_id, u.name, a.score, a.correct, a.answered,
+                a.best_streak, a.stars, a.boss, a.hints, a.created
+            FROM attempts a JOIN users u ON u.id = a.student_id JOIN games g ON g.id = a.game_id
+            WHERE g.teacher_id = :t ORDER BY a.created""", t=teacher_id)
+
+
+def teacher_answers(teacher_id: str) -> list[dict]:
+    """Every answered question in this teacher's games."""
+    return _rows("""SELECT a.run_id, a.game_id, g.title, a.student_id, u.name, a.chapter, a.boss, a.retry,
+                a.skill, a.question, a.answer, a.qtype, a.mode, a.first_try, a.correct, a.tries, a.hint,
+                a.secs, a.wrong, a.created
+            FROM answers a JOIN users u ON u.id = a.student_id JOIN games g ON g.id = a.game_id
+            WHERE g.teacher_id = :t ORDER BY a.created""", t=teacher_id)
 
 
 # ------------------------------------------------------------------ leaderboards and progress

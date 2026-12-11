@@ -1,0 +1,105 @@
+"""AI class assistant: the teacher asks questions about their students' progress.
+
+Claude (claude-haiku-5-5) gets a short text summary of the class data built from the
+dashboard tables, and answers only from that summary.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import anthropic
+import pandas as pd
+
+import dashboard
+
+MODEL = "claude-haiku-5-5"
+
+SYSTEM = """You are MathLaro's class assistant. You help a math teacher in the Philippines understand
+their students' progress in MathLaro, a math story game. Many students are behind grade level.
+
+How to answer:
+- Use ONLY the class data below. Quote the real numbers (first-try %, number of answers, names).
+  If the data cannot answer the question, say so plainly and say what data would help.
+- Be careful with small numbers: if a student or skill has fewer than 3 answers, say it is too early to judge.
+- "First-try %" = questions answered right on the first try. Under 60% means the student needs help.
+  A wrong first answer shows the mistake the student made: use these to name the likely misconception
+  (for example "adds the denominators", "forgets to simplify").
+- When asked what to do, give short, practical teaching steps a teacher can use tomorrow: small-group
+  re-teaching, concrete Filipino examples (pesos, sari-sari store, kakanin), manipulatives, pairing a strong
+  student with one who struggles. Never shame students.
+- Write simply and briefly. Use short bullet lists and bold for names and skills. Write math as LaTeX inside
+  $...$ (for example $\\frac{{1}}{{2}}$). Answer in the language the teacher writes in (English, Filipino or Taglish).
+
+CLASS DATA (as of {when}{scope}):
+{data}"""
+
+
+def _pct(v) -> str:
+    return "-" if v is None or pd.isna(v) else f"{int(v)}%"
+
+
+def class_context(d: dict[str, pd.DataFrame], students: pd.DataFrame, max_students: int = 80) -> str:
+    """A compact plain-text summary of the class for the model."""
+    ans, att = d["answers"], d["attempts"]
+    out = []
+    games = sorted(set(d["roster"].title))
+    out.append("Games: " + "; ".join(games))
+    out.append(f"Students: {len(students)}. Played: {int((students.Plays > 0).sum())}. "
+               f"Class first-try %: {dashboard.pct(ans.first_try) if len(ans) else '-'} over {len(ans)} answers.")
+
+    out.append("\nSTUDENTS (name | status | first-try % | plays | games finished/joined | hints | change first->latest "
+               "play | last played | first-try % per skill (answers))")
+    for _, s in students.head(max_students).iterrows():
+        a = ans[ans.student_id == s["_id"]]
+        per = a.groupby("skill").first_try.agg(["mean", "count"])
+        skills = "; ".join(f"{k} {round(100 * r['mean'])}% ({int(r['count'])})" for k, r in per.iterrows())
+        out.append(f"- {s.Student} | {s.Status} | {_pct(s['First-try %'])} | {s.Plays} | "
+                   f"{s['Games finished']}/{s['Games joined']} | {s['Hints used']} | {s.Change or '-'} | "
+                   f"{s['Last played'] or 'never'} | {skills or 'no answers'}")
+    if len(students) > max_students:
+        out.append(f"(+{len(students) - max_students} more students not listed)")
+
+    skills = dashboard.skills_table(ans)
+    if len(skills):
+        out.append("\nSKILLS, weakest first (skill | first-try % | answers | students | struggling students | hint % | avg seconds)")
+        for _, r in skills.iterrows():
+            out.append(f"- {r.Skill} | {r['First-try %']}% | {r.Answers} | {r.Students} | {r.Struggling or '-'} | "
+                       f"{r['Hint %']}% | {r['Avg seconds']}")
+
+    qs = dashboard.questions_table(ans).head(15)
+    if len(qs):
+        out.append("\nHARDEST QUESTIONS (question | right answer | first-try % | answers | common wrong first answers (count) | skill)")
+        for _, r in qs.iterrows():
+            out.append(f"- {r.Question} | {r.Answer} | {r['First-try %']}% | {r.Answers} | "
+                       f"{r['Common wrong answers'] or '-'} | {r.Skill}")
+
+    misses = ans[(ans.first_try == 0) & (ans.wrong.astype(str).str.strip() != "")].tail(60)
+    if len(misses):
+        out.append("\nRECENT WRONG FIRST ANSWERS (student | question | their answer -> right answer | got it after re-teach?)")
+        for _, r in misses.iterrows():
+            out.append(f"- {r['name']} | {r.question} | {r.wrong} -> {r.answer} | {'yes' if r.correct else 'no'}")
+
+    daily = dashboard.daily_table(d).tail(14)
+    if len(daily):
+        out.append("\nBY DAY (day | class first-try % | plays | students)")
+        for _, r in daily.iterrows():
+            out.append(f"- {r.Day} | {int(r['First-try %'])}% | {int(r.Plays)} | {int(r.Students)}")
+    if len(att):
+        out.append(f"\nScores: average best score {round(att.groupby(['student_id', 'game_id']).score.max().mean())}, "
+                   f"bosses beaten in {int(att.boss.sum())} of {len(att)} plays.")
+    return "\n".join(out)
+
+
+def ask(question: str, history: list[dict], context: str, scope: str = "") -> Iterator[str]:
+    """Streams Claude's answer. history = earlier [{'role','content'}] turns."""
+    system = SYSTEM.format(when=dashboard.generated_at(), scope=f", {scope}" if scope else "", data=context)
+    messages = [*history[-10:], {"role": "user", "content": question}]
+    client = anthropic.Anthropic()
+    with client.messages.stream(
+        model=MODEL,
+        max_tokens=2000,
+        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        messages=messages,
+    ) as stream:
+        yield from stream.text_stream

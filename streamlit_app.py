@@ -33,6 +33,8 @@ for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
         pass  # no secrets file locally
 
 import db  # noqa: E402  (after DATABASE_URL is set)
+import class_ai  # noqa: E402
+import dashboard  # noqa: E402
 from game_builder import build_game  # noqa: E402  (after the key is set)
 from offline import game_page, offline_file_name  # noqa: E402
 
@@ -174,11 +176,11 @@ def level_text(xp: int) -> str:
 # ---------------------------------------------------------------- style
 st.markdown("""<style>
 .block-container { padding-top: 2rem; max-width: 1100px; }
-.lgm-hero { background: linear-gradient(135deg, #6d28d9, #db2777); color: #fff; padding: 1.3rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
+.lgm-hero { background: linear-gradient(135deg, #0038A8, #F9423A); color: #fff; padding: 1.3rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
 .lgm-hero h1 { color: #fff; margin: 0; font-size: 2rem; } .lgm-hero p { margin: .3rem 0 0; opacity: .92; }
 div[role="radiogroup"] { gap: .5rem; flex-wrap: wrap; }
 div[role="radiogroup"] label { background: #f3f4f6; border-radius: 999px; padding: .45rem 1.2rem !important; font-weight: 700; cursor: pointer; }
-div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #6d28d9, #8b5cf6); color: #fff; }
+div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #0038A8, #2563c9); color: #fff; }
 div[role="radiogroup"] label:has(input:checked) p { color: #fff !important; }
 div[role="radiogroup"] label > div:first-child { display: none; }
 .code-card { background: #111827; color: #fff; border-radius: 16px; padding: 1.2rem 1.6rem; text-align: center; }
@@ -186,7 +188,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .code-card p { margin: .2rem 0; opacity: .85; }
 .lb { display: flex; flex-direction: column; gap: .35rem; margin-bottom: 1rem; }
 .lb-row { display: flex; align-items: center; gap: .8rem; background: #f8fafc; border-radius: 12px; padding: .55rem .9rem; }
-.lb-row.me { background: #ede9fe; outline: 2px solid #8b5cf6; }
+.lb-row.me { background: #e6edfa; outline: 2px solid #2563c9; }
 .lb-row b { font-size: 1.15rem; } .lb-unit { color: #6b7280; font-size: .85rem; width: 2.4rem; }
 .lb-name { flex: 1; font-weight: 700; } .lb-name small { display: block; font-weight: 400; color: #6b7280; }
 .lb-medal, .lb-rank { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 900; flex-shrink: 0; }
@@ -195,7 +197,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .lb-medal.bronze { background: linear-gradient(135deg, #fdba74, #c2410c); color: #431407; }
 .lb-rank { background: #e5e7eb; color: #374151; }
 .lb-empty { background: #f8fafc; border-radius: 12px; padding: 1rem; text-align: center; color: #6b7280; margin-bottom: 1rem; }
-.player-card { background: linear-gradient(135deg, #1e1b4b, #4c1d95); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
+.player-card { background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
 .player-card .lvl { width: 4.2rem; height: 4.2rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); color: #431407; display: grid; place-items: center; font-size: 1.7rem; font-weight: 900; box-shadow: 0 0 18px rgba(250,204,21,.6); }
 .player-card .who { flex: 1; min-width: 180px; } .player-card .who b { font-size: 1.3rem; } .player-card .who div { opacity: .9; }
 .xpbar { height: 12px; background: rgba(255,255,255,.2); border-radius: 999px; overflow: hidden; margin-top: .4rem; }
@@ -212,6 +214,65 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 
 def hero(subtitle: str) -> None:
     st.markdown(f'<div class="lgm-hero"><h1>MathLaro</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
+
+
+SUGGESTED = ["Who needs help the most, and with what?",
+             "Which skills should I re-teach this week?",
+             "What mistakes are students making on the hardest questions?",
+             "Make a plan for small-group re-teaching.",
+             "Who improved the most?"]
+
+
+def class_assistant(data: dict) -> None:
+    """Chat where the teacher asks Claude about the class data shown in the dashboard."""
+    st.divider()
+    st.subheader("Ask MathLaro AI about your class")
+    st.caption("Ask anything about progress, weak skills or mistakes, in English or Filipino. The AI reads the "
+               "dashboard data above (student names, scores and answers) and answers from it. Check important "
+               "decisions against the dashboard.")
+    scope = "all games" if st.session_state.get("dash_game", "all") == "all" else \
+        f"game: {data['roster'].title.iloc[0]}"
+    chat_key = f"ai_chat_{st.session_state.get('dash_game', 'all')}"
+    chat = st.session_state.setdefault(chat_key, [])
+    for m in chat:
+        with st.chat_message(m["role"]):
+            st.markdown(m["content"])
+    picked = None
+    if not chat:
+        cols = st.columns(len(SUGGESTED))
+        for i, (c, q) in enumerate(zip(cols, SUGGESTED)):
+            if c.button(q, key=f"sugg-{i}", width="stretch"):
+                picked = q
+    with st.container():  # inside a container the chat box stays in place (no jump to the page bottom)
+        typed = st.chat_input("Ask about your students, e.g. Sino ang nahihirapan sa fractions?")
+    question = typed or picked
+    if chat and st.button("Clear chat", key="ai_clear"):
+        st.session_state[chat_key] = []
+        st.rerun()
+    if not question:
+        return
+    with st.chat_message("user"):
+        st.markdown(question)
+    students = dashboard.students_table(data)
+    context = class_ai.class_context(data, students)
+    with st.chat_message("assistant"):
+        try:
+            answer = st.write_stream(class_ai.ask(question, chat, context, scope))
+        except anthropic.AuthenticationError:
+            st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
+            return
+        except anthropic.RateLimitError:
+            st.error("Too many requests right now. Wait a minute and try again.")
+            return
+        except anthropic.APIConnectionError:
+            st.error("Could not reach the Claude API. Check the internet connection.")
+            return
+        except Exception as e:  # noqa: BLE001 - shown to the teacher
+            msg = str(e)
+            st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets." if "api_key" in msg.lower()
+                     else f"The AI could not answer: {msg}")
+            return
+    chat += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
 
 
 seed_sample()
@@ -269,15 +330,15 @@ if user["role"] == "teacher":
         hero(f"Welcome, {user['name']}. Make math games and share their codes with your students.")
     mine = db.teacher_games(user["id"])
     if "t_view" not in st.session_state:
-        st.session_state.t_view = "games" if mine else "make"
+        st.session_state.t_view = "dash" if mine else "make"
 
     def open_teacher_game(game_id: str) -> None:
         st.session_state.t_view = "games"
         st.session_state.t_game = game_id
         st.session_state.t_new = None
 
-    st.radio("View", ["make", "games"], key="t_view", horizontal=True, label_visibility="collapsed",
-             format_func=lambda v: "Make a game" if v == "make" else f"My games ({len(mine)})")
+    st.radio("View", ["dash", "games", "make"], key="t_view", horizontal=True, label_visibility="collapsed",
+             format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "make": "Make a game"}.get)
 
     new = st.session_state.get("t_new")
     if new and st.session_state.t_view == "make":
@@ -364,6 +425,11 @@ if user["role"] == "teacher":
                     code = db.save_game(game_id, user["id"], game)
                     st.session_state.t_new = {"id": game_id, "code": code, "title": game["title"]}
                     st.rerun()
+
+    elif st.session_state.t_view == "dash":
+        data = dashboard.render(user["id"], mine)
+        if data is not None and not data["roster"].empty:
+            class_assistant(data)
 
     elif not mine:
         st.info("You have no games yet. Make one in Make a game.")

@@ -11,6 +11,13 @@ Philippines where the student is the hero and a guide character teaches them one
 - **Built to compete**: a leaderboard for every game, a class ranking, XP and levels (Rookie to
   Grandmaster), a trophy case of badges, and a daily play streak. Teachers see every student's
   plays, best score and accuracy, and can open or close a game.
+- **Teacher dashboard**: every answer is recorded, so teachers see each student's status (needs help,
+  on track, doing great, not started), first-try accuracy, plays, hints and progress over time; which skills
+  the class finds hardest; the hardest questions with the most common wrong answers; a page for each student;
+  and CSV downloads for Excel or Google Sheets.
+- **Ask MathLaro AI**: teachers ask questions about their class in English or Filipino ("Who needs help
+  with fractions?", "Make a re-teaching plan") and Claude answers from the dashboard data. Student names,
+  scores and answers are sent to Claude to answer.
 - **Made for learning gaps**: very simple sentences, every math word explained, small steps,
   an easy first question in every chapter, an "Explain it more simply" button on every lesson,
   and an option for English with Filipino support.
