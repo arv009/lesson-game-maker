@@ -1,4 +1,4 @@
-// Lesson Game Maker - game player
+// MathLaro - game player
 const G = JSON.parse(document.getElementById('game-data').textContent);
 const GAME_ID = window.GAME_ID || location.pathname.split('/').pop();
 const LOCAL_SCORES = !!window.LOCAL_SCORES; // Streamlit: keep the Hall of Fame in this browser

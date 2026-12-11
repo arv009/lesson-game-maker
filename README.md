@@ -1,4 +1,6 @@
-# Lesson Game Maker
+# MathLaro
+
+*Learn math through Filipino story games.*
 
 Turn any math lesson into an interactive story game that teaches. The teacher answers a few
 questions, Claude researches the topic on the web, and the app writes a story set in the

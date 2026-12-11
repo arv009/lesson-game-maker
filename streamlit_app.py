@@ -1,4 +1,4 @@
-"""Lesson Game Maker - Streamlit version with teacher and student accounts.
+"""MathLaro - Streamlit version with teacher and student accounts.
 
 Run locally:  streamlit run streamlit_app.py
 On Streamlit Community Cloud, add these under App settings > Secrets:
@@ -22,7 +22,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 BASE = Path(__file__).parent
-st.set_page_config(page_title="Lesson Game Maker", layout="wide")
+st.set_page_config(page_title="MathLaro", layout="wide")
 
 # Settings come from Streamlit secrets when deployed, or the environment when local.
 for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
@@ -211,7 +211,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 
 
 def hero(subtitle: str) -> None:
-    st.markdown(f'<div class="lgm-hero"><h1>Lesson Game Maker</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lgm-hero"><h1>MathLaro</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
 
 
 seed_sample()
@@ -219,7 +219,7 @@ user = st.session_state.get("user")
 
 # ================================================================ sign in
 if not user:
-    hero("Math story games for your class. Teachers make games, students play and climb the leaderboard.")
+    hero("Learn math through Filipino story games. Teachers make games, students play and climb the leaderboard.")
     who = st.radio("I am a", ["Student", "Teacher"], horizontal=True, key="who")
     role = who.lower()
     left, right = st.columns(2)

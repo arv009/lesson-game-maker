@@ -1,4 +1,4 @@
-"""Lesson Game Maker - turn any lesson into a classroom game.
+"""MathLaro - turn any math lesson into a classroom game.
 
 Run:  python app.py   then open http://127.0.0.1:5050
 """
