@@ -170,6 +170,55 @@ const sfx = {
 
 function toggle(btn, on, label) { btn.classList.toggle('on', on); btn.textContent = `${label}: ${on ? 'On' : 'Off'}`; }
 document.getElementById('mute').onclick = e => { state.sound = !state.sound; toggle(e.target, state.sound, 'Sound'); };
+
+// ---------- focus mode: full screen while playing ----------
+// Starts when the student begins (or continues) the game. Esc or "Exit full screen" leaves it.
+// If the browser will not go full screen (some phones, some embeds), the page may offer a
+// fallback (window.FOCUS_FALLBACK) that fills the browser window instead.
+const Focus = {
+  on: false, native: false,
+  enter() {
+    if (this.on) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const fallback = () => { if (window.FOCUS_FALLBACK && window.FOCUS_FALLBACK(true)) this.set(true, false); };
+    if (!req) return fallback();
+    try {
+      let settled = false;
+      const ok = () => { if (!settled) { settled = true; this.set(true, true); } };
+      const no = () => { if (!settled) { settled = true; fallback(); } };
+      const p = req.call(el, {navigationUI: 'hide'});
+      if (p && p.then) p.then(ok, no);
+      // some browsers never answer: if full screen has not started soon, use the fallback
+      setTimeout(() => (document.fullscreenElement || document.webkitFullscreenElement) ? ok() : no(), 900);
+    } catch (e) { fallback(); }
+  },
+  exit() {
+    if (!this.on) return;
+    if (this.native) {
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (document.fullscreenElement || document.webkitFullscreenElement) { try { ex.call(document); } catch (e) { /* already out */ } }
+    } else if (window.FOCUS_FALLBACK) window.FOCUS_FALLBACK(false);
+    this.set(false, false);
+  },
+  set(on, native) {
+    this.on = on; this.native = native;
+    document.documentElement.classList.toggle('focus-mode', on);
+    if (window.FOCUS_HOOK) window.FOCUS_HOOK(on, native);
+    const b = byId('fsbtn');
+    if (b) { b.textContent = on ? 'Exit full screen' : 'Full screen'; b.classList.toggle('on', on); }
+  },
+};
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  if (Focus.on && Focus.native && !(document.fullscreenElement || document.webkitFullscreenElement)) Focus.set(false, false);  // Esc
+}));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && Focus.on && !Focus.native) Focus.exit(); });
+(() => {
+  const b = Object.assign(document.createElement('button'), {id: 'fsbtn', className: 'toggle fs-toggle', textContent: 'Full screen',
+    title: 'Full screen hides everything else. Press Esc to leave.'});
+  b.onclick = () => (Focus.on ? Focus.exit() : Focus.enter());
+  document.getElementById('mute').before(b);
+})();
 (document.getElementById('voice') || {}).onclick = e => {
   Narrator.on = !Narrator.on; toggle(e.target, Narrator.on, 'Voice');
   if (!Narrator.on) Narrator.stop();
@@ -338,18 +387,20 @@ function start() {
       <button class="btn primary big" id="resume">${saved.chapter < CHAPTERS.length ? `Continue from Chapter ${saved.chapter + 1}` : 'Continue to the field journal'}</button>
       <button class="btn ghost small" id="restart">Start over from the beginning</button></div>` : teamInputs}
     <div id="hof-preview"></div>
-    ${saved ? '' : '<button class="btn primary big" id="go">Begin the story</button>'}`, 'title-screen');
+    ${saved ? '' : '<button class="btn primary big" id="go">Begin the story</button>'}
+    <p class="muted fs-note">The game opens in full screen so nothing distracts you. Press <b>Esc</b> or <b>Exit full screen</b> (top right) to leave.</p>`, 'title-screen');
   loadHallOfFame().then(list => {
     if (list.length) document.getElementById('hof-preview').innerHTML =
       `<p class="muted">Score to beat: <b>${list[0].score}</b> by ${esc(list[0].name)}</p>`;
   });
   lastLine = {text: `${G.title}. ${G.story_intro} ${G.guide ? GUIDE.name + ' says: ' + GUIDE.greeting : ''}`, opts: {}};
   if (saved) {
-    document.getElementById('resume').onclick = () => { sfx.click(); restore(saved); showChapter(saved.chapter); };
+    document.getElementById('resume').onclick = () => { sfx.click(); Focus.enter(); restore(saved); showChapter(saved.chapter); };
     document.getElementById('restart').onclick = () => { saveProgress(null); start(); };
     return;
   }
   document.getElementById('go').onclick = () => {
+    Focus.enter();
     state.teams = [...document.querySelectorAll('.team-name')].map((i, n) =>
       ({name: i.value.trim() || (TEAM_MODE ? `Team ${n + 1}` : 'Hero'), score: 0}));
     sfx.click();
@@ -407,7 +458,7 @@ function playBeat(ci, bi) {
         ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
       </div>
       <button class="btn primary big" id="cont">Got it</button>`, 'lesson-screen');
-    if (isNew) setTimeout(() => { banner(`Added to your journal: ${b.key_term}`, 'journal'); renderScores(); }, 300);
+    if (isNew) renderScores();
     narrate(`${b.key_term ? b.key_term + '. ' : ''}${b.text} ${b.example ? 'For example, ' + b.example : ''}`, voiceFor(b.speaker || GUIDE.name));
   } else {
     screen(`${header}

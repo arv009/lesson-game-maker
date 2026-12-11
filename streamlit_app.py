@@ -33,6 +33,7 @@ for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
         pass  # no secrets file locally
 
 import db  # noqa: E402  (after DATABASE_URL is set)
+import avatars  # noqa: E402
 import class_ai  # noqa: E402
 import dashboard  # noqa: E402
 from game_builder import build_game  # noqa: E402  (after the key is set)
@@ -149,7 +150,7 @@ def board_html(rows: list[dict], me: str | None, value: str, label: str, sub=Non
         mine = " me" if r.get("student_id") == me else ""
         medal = f'<span class="lb-medal {MEDALS[i]}">{i}</span>' if i in MEDALS else f'<span class="lb-rank">{i}</span>'
         extra = f'<small>{escape(sub(r))}</small>' if sub else ""
-        out.append(f'<div class="lb-row{mine}">{medal}<span class="lb-name">{escape(r["name"])}'
+        out.append(f'<div class="lb-row{mine}">{medal}{avatars.img(avatars.pick(r), 38, "lb-av")}<span class="lb-name">{escape(r["name"])}'
                    f'{" (you)" if mine else ""}{extra}</span><b>{r[value]:,}</b><span class="lb-unit">{label}</span></div>')
     return f'<div class="lb">{"".join(out)}</div>'
 
@@ -212,11 +213,63 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .bdg b { display: block; } .bdg small { display: block; margin-top: .2rem; }
 .bdg .ic { width: 2.2rem; height: 2.2rem; margin: 0 auto .3rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); }
 .bdg.locked .ic { background: #d1d5db; }
+.lb-av { border-radius: 50%; flex-shrink: 0; }
+.player-card .hero-pic { width: 5.2rem; height: 5.2rem; flex-shrink: 0; filter: drop-shadow(0 0 10px rgba(250,204,21,.45)); }
+.me-chip { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; font-weight: 700; margin-bottom: .3rem; }
+.me-chip img { border-radius: 50%; }
+.hero-show { display: flex; gap: 1.2rem; align-items: center; background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; margin-bottom: .8rem; }
+.hero-show b { font-size: 1.4rem; } .hero-show .tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; font-size: .8rem; font-weight: 800; color: #fff; margin-top: .3rem; }
+.hero-card { text-align: center; padding: .2rem 0 .1rem; }
+.hero-card b { display: block; margin-top: .2rem; } .hero-card small { display: block; color: #6b7280; min-height: 2.4em; }
+.hero-card .rar { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 </style>""", unsafe_allow_html=True)
 
 
 def hero(subtitle: str) -> None:
     st.markdown(f'<div class="lgm-hero"><h1>MathLaro</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
+
+
+def profile_page(user: dict, level: int | None) -> None:
+    """Choose a hero and a display name. level=None means every hero is open (teachers)."""
+    current = avatars.pick(user)
+    ci = avatars.info(current)
+    st.markdown(f'''<div class="hero-show">{avatars.img(current, 110)}<div><div>Your hero</div><b>{escape(ci["name"])}</b>
+        <div>{escape(ci["line"])}</div><span class="tag" style="background:{ci["color"]}">{ci["rarity"]}</span></div></div>''',
+                unsafe_allow_html=True)
+    with st.form("profile_name"):
+        a, b = st.columns([4, 1], vertical_alignment="bottom")
+        new_name = a.text_input("Name shown on leaderboards" if user["role"] == "student" else "Name students see",
+                                value=user["name"], max_chars=40)
+        if b.form_submit_button("Save name", width="stretch"):
+            try:
+                db.update_profile(user["id"], new_name, user.get("avatar") or "")
+                user["name"] = new_name.strip()[:40]
+                st.toast("Name saved")
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
+    st.subheader("Choose your hero")
+    if level is not None:
+        st.caption(f"You are Level {level}. Play games and earn XP to unlock Rare, Epic and Legendary heroes.")
+    keys = list(avatars.HEROES)
+    for start in range(0, len(keys), 4):
+        cols = st.columns(4)
+        for col, cid in zip(cols, keys[start:start + 4]):
+            h = avatars.info(cid)
+            locked = level is not None and level < h["level"]
+            with col.container(border=True):
+                st.markdown(f'''<div class="hero-card"><img src="{avatars.uri(cid, locked)}" width="104">
+                    <b>{escape(h["name"])}</b><small>{escape(h["line"])}</small>
+                    <span class="rar" style="color:{h["color"]}">{h["rarity"]}</span></div>''', unsafe_allow_html=True)
+                if cid == current:
+                    st.button("Chosen", key=f"hero-{cid}", disabled=True, width="stretch")
+                elif locked:
+                    st.button(f"Unlocks at Level {h['level']}", key=f"hero-{cid}", disabled=True, width="stretch")
+                elif st.button("Choose", key=f"hero-{cid}", type="primary", width="stretch"):
+                    db.update_profile(user["id"], user["name"], cid)
+                    user["avatar"] = cid
+                    st.toast(f"You are now the {h['name']}!")
+                    st.rerun()
 
 
 SUGGESTED = ["Who needs help the most, and with what?",
@@ -325,6 +378,8 @@ if not user:
 
 # ================================================================ signed in
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
+top_r.markdown(f'<div class="me-chip">{avatars.img(avatars.pick(user), 34)}{escape(user["name"])}</div>',
+               unsafe_allow_html=True)
 top_r.button("Log out", on_click=logout, width="stretch")
 
 # ---------------------------------------------------------------- teacher
@@ -340,8 +395,9 @@ if user["role"] == "teacher":
         st.session_state.t_game = game_id
         st.session_state.t_new = None
 
-    st.radio("View", ["dash", "games", "make"], key="t_view", horizontal=True, label_visibility="collapsed",
-             format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "make": "Make a game"}.get)
+    st.radio("View", ["dash", "games", "make", "profile"], key="t_view", horizontal=True, label_visibility="collapsed",
+             format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "make": "Make a game",
+                          "profile": "My profile"}.get)
 
     new = st.session_state.get("t_new")
     if new and st.session_state.t_view == "make":
@@ -446,6 +502,9 @@ if user["role"] == "teacher":
                     st.session_state.t_new = {"id": game_id, "code": code, "title": game["title"]}
                     st.rerun()
 
+    elif st.session_state.t_view == "profile":
+        profile_page(user, None)
+
     elif st.session_state.t_view == "dash":
         data = dashboard.render(user["id"], mine)
         if data is not None and not data["roster"].empty:
@@ -522,8 +581,10 @@ else:
         st.session_state.s_view = "play" if joined_games else "join"
     if st.session_state.get("s_jump"):
         st.session_state.s_view = st.session_state.pop("s_jump")
-    st.radio("View", ["play", "join", "boards", "trophies"], key="s_view", horizontal=True, label_visibility="collapsed",
-             format_func={"play": "Play", "join": "Join a game", "boards": "Leaderboards", "trophies": "My trophies"}.get)
+    st.radio("View", ["play", "join", "boards", "trophies", "profile"], key="s_view", horizontal=True,
+             label_visibility="collapsed",
+             format_func={"play": "Play", "join": "Join a game", "boards": "Leaderboards", "trophies": "My trophies",
+                          "profile": "My hero"}.get)
 
     view = st.session_state.s_view
     if view == "join":
@@ -585,6 +646,9 @@ else:
             with st.expander(g["title"]):
                 st.markdown(board_html(db.game_leaderboard(g["id"]), me, "score", "pts"), unsafe_allow_html=True)
 
+    elif view == "profile":
+        profile_page(user, db.level_info(db.xp_of(me))["level"])
+
     else:  # trophies
         st.subheader("Trophy case")
         cards = "".join(f'<div class="bdg{"" if got else " locked"}"><div class="ic"></div><b>{escape(n)}</b><small>{escape(d)}</small></div>'
@@ -601,7 +665,7 @@ else:
 
     xp = db.xp_of(me)
     lvl = db.level_info(xp)
-    card_slot.markdown(f"""<div class="player-card"><div class="lvl">{lvl['level']}</div>
+    card_slot.markdown(f"""<div class="player-card">{avatars.img(avatars.pick(user), 84, "hero-pic")}<div class="lvl">{lvl['level']}</div>
         <div class="who"><b>{escape(user['name'])}</b><div>Level {lvl['level']} {lvl['title']}</div>
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
           <div style="font-size:.8rem">{xp:,} XP. {lvl['next_at'] - xp:,} XP to level {lvl['level'] + 1}</div></div>

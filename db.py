@@ -51,7 +51,10 @@ def _add_missing_columns() -> None:
     """Columns added after a table was first created (existing databases need them added)."""
     from sqlalchemy import inspect
     have = {c["name"] for c in inspect(_engine).get_columns("answers")}
+    user_cols = {c["name"] for c in inspect(_engine).get_columns("users")}
     with _engine.begin() as c:
+        if "avatar" not in user_cols:
+            c.execute(text("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"))
         if "quiz" not in have:
             c.execute(text("ALTER TABLE answers ADD COLUMN quiz TEXT NOT NULL DEFAULT ''"))
         if "quiz_try" not in have:
@@ -62,7 +65,7 @@ def _create_tables() -> None:
     with _engine.begin() as c:
         c.execute(text("""CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
-            role TEXT NOT NULL, pw_hash TEXT NOT NULL, created BIGINT NOT NULL)"""))
+            role TEXT NOT NULL, pw_hash TEXT NOT NULL, created BIGINT NOT NULL, avatar TEXT NOT NULL DEFAULT '')"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS games (
             id TEXT PRIMARY KEY, teacher_id TEXT, code TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
             data TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created BIGINT NOT NULL)"""))
@@ -117,7 +120,7 @@ def create_user(username: str, name: str, password: str, role: str) -> dict:
         raise ValueError("Please enter your name.")
     if _rows("SELECT id FROM users WHERE username = :u", u=username):
         raise ValueError("That username is taken. Try another one.")
-    user = {"id": uuid.uuid4().hex, "username": username, "name": name.strip()[:40], "role": role}
+    user = {"id": uuid.uuid4().hex, "username": username, "name": name.strip()[:40], "role": role, "avatar": ""}
     _run("INSERT INTO users (id, username, name, role, pw_hash, created) VALUES (:id, :u, :n, :r, :p, :t)",
          id=user["id"], u=username, n=user["name"], r=role, p=_hash(password), t=int(time.time()))
     return user
@@ -130,10 +133,16 @@ def login(username: str, password: str) -> dict | None:
     salt = rows[0]["pw_hash"].split("$", 1)[0]
     if not hmac.compare_digest(_hash(password, salt), rows[0]["pw_hash"]):
         return None
-    return {k: rows[0][k] for k in ("id", "username", "name", "role")}
+    return {k: rows[0].get(k) or "" for k in ("id", "username", "name", "role", "avatar")}
 
 
 # ------------------------------------------------------------------ games
+def update_profile(user_id: str, name: str, avatar: str) -> None:
+    if not name.strip():
+        raise ValueError("Please enter your name.")
+    _run("UPDATE users SET name = :n, avatar = :a WHERE id = :id", n=name.strip()[:40], a=avatar[:30], id=user_id)
+
+
 def _new_code() -> str:
     while True:
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
@@ -302,7 +311,7 @@ def teacher_progress(teacher_id: str) -> list[dict]:
 # ------------------------------------------------------------------ teacher dashboard data
 def teacher_roster(teacher_id: str) -> list[dict]:
     """Every (student, game) pair where a student joined one of this teacher's games."""
-    return _rows("""SELECT u.id AS student_id, u.name, u.username, g.id AS game_id, g.title, j.joined
+    return _rows("""SELECT u.id AS student_id, u.name, u.avatar, u.username, g.id AS game_id, g.title, j.joined
             FROM joins j JOIN users u ON u.id = j.student_id JOIN games g ON g.id = j.game_id
             WHERE g.teacher_id = :t ORDER BY u.name""", t=teacher_id)
 
@@ -327,7 +336,7 @@ def teacher_answers(teacher_id: str) -> list[dict]:
 # ------------------------------------------------------------------ leaderboards and progress
 def game_leaderboard(game_id: str, limit: int = 50) -> list[dict]:
     """Best score of each student in one game, highest first."""
-    rows = _rows("""SELECT u.id AS student_id, u.name, a.score, a.correct, a.answered, a.stars, a.created,
+    rows = _rows("""SELECT u.id AS student_id, u.name, u.avatar, a.score, a.correct, a.answered, a.stars, a.created,
                 (SELECT COUNT(*) FROM attempts x WHERE x.game_id = a.game_id AND x.student_id = a.student_id) AS plays
             FROM attempts a JOIN users u ON u.id = a.student_id
             WHERE a.game_id = :g AND a.score = (SELECT MAX(score) FROM attempts b
@@ -352,13 +361,14 @@ def xp_of(student_id: str, teacher_id: str | None = None) -> int:
 
 def class_ranking(teacher_id: str | None) -> list[dict]:
     """Every student who played this teacher's games, ranked by XP from those games."""
-    rows = _rows("""SELECT a.student_id, u.name, a.game_id, MAX(a.score) AS best FROM attempts a
+    rows = _rows("""SELECT a.student_id, u.name, u.avatar, a.game_id, MAX(a.score) AS best FROM attempts a
             JOIN games g ON g.id = a.game_id JOIN users u ON u.id = a.student_id
             WHERE """ + ("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t") +
-                 " GROUP BY a.student_id, u.name, a.game_id", t=teacher_id)
+                 " GROUP BY a.student_id, u.name, u.avatar, a.game_id", t=teacher_id)
     totals: dict[str, dict] = {}
     for r in rows:
-        t = totals.setdefault(r["student_id"], {"student_id": r["student_id"], "name": r["name"], "xp": 0, "games": 0})
+        t = totals.setdefault(r["student_id"], {"student_id": r["student_id"], "name": r["name"],
+                                                     "avatar": r["avatar"], "xp": 0, "games": 0})
         t["xp"] += int(r["best"])
         t["games"] += 1
     return sorted(totals.values(), key=lambda t: -t["xp"])

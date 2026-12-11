@@ -18,6 +18,10 @@ body.game { min-height: 640px !important; }
 .banner { position: absolute !important; top: calc(var(--vis-top) + var(--vis-h) * .28) !important; }
 .countdown { position: absolute !important; inset: auto !important; left: 0 !important; right: 0 !important; top: var(--vis-top) !important; height: var(--vis-h) !important; }
 .hud { position: relative !important; }
+/* Full screen (or the window-filling fallback): the game scrolls inside itself again. */
+html.focus-mode, html.focus-mode body { height: 100% !important; overflow-y: auto !important; }
+html.focus-mode body.game { min-height: 100% !important; }
+html.focus-mode .hud { position: sticky !important; top: 0; }
 </style>
 </head>
 <body class="game">
@@ -68,6 +72,7 @@ window.addEventListener('message', function (event) {
 // Keep the frame exactly as tall as the game.
 let lastHeight = 0;
 function fitFrame() {
+  if (document.documentElement.classList.contains('focus-mode')) return;
   const h = Math.max(640, Math.ceil(document.body.scrollHeight));
   if (Math.abs(h - lastHeight) > 2) { lastHeight = h; toStreamlit('streamlit:setFrameHeight', {height: h}); }
 }
@@ -79,6 +84,11 @@ setInterval(fitFrame, 1000); // images and formulas that load late
 let host = null;
 try { host = window.frameElement && window.parent; } catch (e) { host = null; }
 function trackView() {
+  if (document.documentElement.classList.contains('focus-mode')) {  // the game fills the screen
+    document.documentElement.style.setProperty('--vis-top', document.documentElement.scrollTop + 'px');
+    document.documentElement.style.setProperty('--vis-h', window.innerHeight + 'px');
+    return;
+  }
   if (!host) return;
   try {
     const r = window.frameElement.getBoundingClientRect();
@@ -98,13 +108,48 @@ if (host) {
 }
 
 // When the game moves to a new screen it scrolls to the top; scroll the page to the game's top instead.
+const nativeScrollTo = window.scrollTo.bind(window);
 window.scrollTo = function () {
+  if (document.documentElement.classList.contains('focus-mode')) { document.documentElement.scrollTop = 0; return; }
   try {
     const r = window.frameElement.getBoundingClientRect();
     if (r.top < 0) window.frameElement.scrollIntoView({block: 'start', behavior: 'smooth'});
   } catch (e) { /* not reachable: nothing to do */ }
 };
 toStreamlit('streamlit:componentReady', {apiVersion: 1});
+
+// ---------- full screen ----------
+document.addEventListener('scroll', trackView, true);
+window.FOCUS_HOOK = function (on) {
+  if (!on) { lastHeight = 0; setTimeout(fitFrame, 50); setTimeout(trackView, 60); }
+  else trackView();
+};
+// If real full screen is blocked (some phones, or when the app itself is inside another frame),
+// make the game fill the whole browser window instead.
+let savedStyle = null, escFromPage = null;
+window.FOCUS_FALLBACK = function (on) {
+  let frame;
+  try { frame = window.frameElement; } catch (e) { return false; }
+  if (!frame) return false;
+  if (on) {
+    savedStyle = frame.getAttribute('style') || '';
+    frame.setAttribute('style', savedStyle + ';position:fixed !important;inset:0 !important;width:100vw !important;' +
+      'height:100vh !important;height:100dvh !important;z-index:2147483000 !important;background:#0b1f4d;border:0;');
+    try {
+      escFromPage = e => { if (e.key === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); };
+      window.parent.document.addEventListener('keydown', escFromPage);
+      window.parent.document.documentElement.style.overflow = 'hidden';
+    } catch (e) { /* page not reachable */ }
+    window.focus();
+  } else {
+    frame.setAttribute('style', savedStyle || '');
+    try {
+      window.parent.document.removeEventListener('keydown', escFromPage);
+      window.parent.document.documentElement.style.overflow = '';
+    } catch (e) { /* page not reachable */ }
+  }
+  return true;
+};
 </script>
 </body>
 </html>

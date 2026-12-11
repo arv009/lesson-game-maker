@@ -318,3 +318,9 @@ fieldset.styles .opt { font-weight: 400; }
 .resume-box { background: #f2f6fd; border: 2px solid #c9d8f5; border-radius: 16px; padding: 1em 1.2em; text-align: center; margin: 1em 0; }
 .resume-box .btn { margin: .3em; }
 .saved-note { text-align: center; }
+
+/* v7: full screen */
+.fs-toggle { white-space: nowrap; }
+.fs-toggle.on { background: #F9423A; border-color: #F9423A; }
+.fs-note { text-align: center; font-size: .85rem; margin-top: .6em; }
+html.focus-mode { background: #0b1f4d; }

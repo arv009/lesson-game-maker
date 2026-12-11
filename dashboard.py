@@ -14,6 +14,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import avatars
 import db
 
 HELP_BELOW = 60   # first-try % under this = needs help
@@ -24,7 +25,7 @@ MIN_ANSWERS = 3   # fewer answers than this = not enough data to judge a skill
 # ---------------------------------------------------------------- data
 def load(teacher_id: str, game_id: str | None = None) -> dict[str, pd.DataFrame]:
     roster = pd.DataFrame(db.teacher_roster(teacher_id),
-                          columns=["student_id", "name", "username", "game_id", "title", "joined"])
+                          columns=["student_id", "name", "avatar", "username", "game_id", "title", "joined"])
     attempts = pd.DataFrame(db.teacher_attempts(teacher_id),
                             columns=["run_id", "game_id", "title", "student_id", "name", "score", "correct",
                                      "answered", "best_streak", "stars", "boss", "hints", "created"])
@@ -84,7 +85,8 @@ def status_of(mastery: float | None, played: bool) -> str:
 
 def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
     roster, attempts, answers = d["roster"], d["attempts"], d["answers"]
-    people = roster.groupby("student_id").agg(name=("name", "first"), joined=("game_id", "nunique"))
+    people = roster.groupby("student_id").agg(name=("name", "first"), avatar=("avatar", "first"),
+                                               joined=("game_id", "nunique"))
     rows = []
     for sid, p in people.iterrows():
         a = attempts[attempts.student_id == sid].sort_values("created")
@@ -114,6 +116,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             except (ValueError, KeyError, IndexError):
                 pass
         rows.append({
+            "Hero": avatars.uri(avatars.pick({"avatar": p["avatar"], "id": sid})),
             "Student": p["name"],
             "Status": status_of(mastery, len(a) > 0 or len(ans) > 0),
             "First-try %": mastery,
@@ -129,7 +132,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Last played": a["when"].iloc[-1].strftime("%b %d, %I:%M %p") if len(a) else "",
             "_id": sid,
         })
-    out = pd.DataFrame(rows, columns=["Student", "Status", "First-try %", "Games joined", "Games finished", "Plays",
+    out = pd.DataFrame(rows, columns=["Hero", "Student", "Status", "First-try %", "Games joined", "Games finished", "Plays",
                                       "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Final quiz %", "Now on", "Last played", "_id"])
     for col in ("First-try %", "Final quiz %"):
         out[col] = pd.to_numeric(out[col], errors="coerce").round().astype("Int64")
@@ -271,7 +274,8 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
         st.dataframe(show.style.map(lambda v: f"color: {STATUS_COLORS.get(v, 'inherit')}; font-weight: 700",
                                     subset=["Status"]),
                      hide_index=True, width="stretch",
-                     column_config={"First-try %": st.column_config.ProgressColumn(format="%d%%", min_value=0, max_value=100)})
+                     column_config={"First-try %": st.column_config.ProgressColumn(format="%d%%", min_value=0, max_value=100),
+                                    "Hero": st.column_config.ImageColumn("", width="small")})
     with tabs[1]:
         best, summary = quiz_tables(d, games)
         if summary.empty:
@@ -322,7 +326,7 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
     with tabs[6]:
         st.caption("Open these in Excel or Google Sheets.")
         c1, c2, c3, c4 = st.columns(4)
-        c1.download_button("Students (CSV)", students.drop(columns="_id").to_csv(index=False), "mathlaro-students.csv", "text/csv")
+        c1.download_button("Students (CSV)", students.drop(columns=["_id", "Hero"]).to_csv(index=False), "mathlaro-students.csv", "text/csv")
         c2.download_button("Every answer (CSV)", ans.drop(columns=["run_id", "game_id", "student_id", "created", "when", "retry"],
                                                           errors="ignore").to_csv(index=False), "mathlaro-answers.csv", "text/csv")
         c3.download_button("Every play (CSV)", d["attempts"].drop(columns=["run_id", "game_id", "student_id", "created", "when"])
