@@ -292,40 +292,82 @@ Other rules:
   "basketball court"). The boss image_query is a real thing that fits the villain."""
 
 
+def _extract_json(text: str) -> str:
+    """Pulls the JSON object out of a reply, even if it is wrapped in a code fence."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("The reply did not contain a JSON object.")
+    return text[start:end + 1]
+
+
+def _validate_game(text: str) -> dict:
+    game = Game.model_validate_json(_extract_json(text)).model_dump()
+    for ch in game["chapters"]:  # cheap checks the schema itself cannot express
+        for b in ch["beats"]:
+            if b["question_type"] in ("multiple_choice", "true_false") and b["answer"] not in b["choices"]:
+                raise ValueError(f'Question "{b["question"][:60]}": the answer must be copied exactly from its choices.')
+    for c in game["boss"]["challenges"]:
+        if c["type"] in ("multiple_choice", "true_false") and c["answer"] not in c["choices"]:
+            raise ValueError(f'Boss question "{c["question"][:60]}": the answer must be copied exactly from its choices.')
+    return game
+
+
 def design_game(info: dict, research_notes: str, sources: list[dict], progress=None) -> dict:
+    # The game is too detailed for the API's strict-format mode ("compiled grammar is too
+    # large"), so Claude gets the JSON Schema as instructions and we validate the reply,
+    # sending any problems back once for a corrected version.
     client = _client()
+    schema = json.dumps(Game.model_json_schema(), ensure_ascii=False)
     prompt = (
         f"Teacher's brief:\n{describe_request(info)}\n\n"
         f"Research notes:\n{research_notes or '(no web research - rely on the teacher notes and your own knowledge)'}\n\n"
         f"Sources found (copy the relevant ones into `sources`):\n{json.dumps(sources, ensure_ascii=False)}\n\n"
-        "Design the game now."
+        "Design the game now. Reply with ONE JSON object only (no code fence, no other text) "
+        "that exactly follows this JSON Schema. Every field is required and no extra fields are allowed. "
+        "Remember that a backslash inside a JSON string is written as two backslashes, "
+        'e.g. "\\\\( \\\\frac{1}{2} \\\\)".\n\n'
+        f"JSON Schema:\n{schema}"
     )
-    with client.messages.stream(
-        model=MODEL,
-        max_tokens=48000,
-        system=GAME_DESIGNER_SYSTEM,
-        output_config={
-            "effort": "medium",
-            "format": {"type": "json_schema", "schema": Game.model_json_schema()},
-        },
-        messages=[{"role": "user", "content": prompt}],
-    ) as stream:
-        # Report progress from how much of the game has been written so far.
-        beats = int(info.get("num_levels") or 3) * (2 * int(info.get("questions_per_level") or 3) + 3)
-        expected = 6000 + beats * 650
-        written = 0
-        for text in stream.text_stream:
-            written += len(text)
-            if progress:
-                share = min(1.0, written / expected)
-                progress(40 + 50 * share, "Writing the story, lessons and math problems")
-        message = stream.get_final_message()
+    messages = [{"role": "user", "content": prompt}]
+    beats = int(info.get("num_levels") or 3) * (2 * int(info.get("questions_per_level") or 3) + 3)
+    expected = 6000 + beats * 650
 
-    _check_refusal(message)
-    if message.stop_reason == "max_tokens":
-        raise RuntimeError("The game was too long to finish. Try fewer levels or questions.")
+    for attempt in range(2):
+        with client.messages.stream(
+            model=MODEL,
+            max_tokens=48000,
+            system=GAME_DESIGNER_SYSTEM,
+            output_config={"effort": "medium"},
+            messages=messages,
+        ) as stream:
+            # Report progress from how much of the game has been written so far.
+            written = 0
+            for text in stream.text_stream:
+                written += len(text)
+                if progress:
+                    share = min(1.0, written / expected)
+                    if attempt == 0:
+                        progress(40 + 50 * share, "Writing the story, lessons and math problems")
+                    else:
+                        progress(80 + 10 * share, "Double-checking and fixing the game")
+            message = stream.get_final_message()
 
-    game = Game.model_validate_json(_text_of(message)).model_dump()
+        _check_refusal(message)
+        if message.stop_reason == "max_tokens":
+            raise RuntimeError("The game was too long to finish. Try fewer chapters or questions.")
+        reply = _text_of(message)
+        try:
+            game = _validate_game(reply)
+            break
+        except ValueError as e:  # pydantic's ValidationError is a ValueError too
+            if attempt == 1:
+                raise RuntimeError("The AI's game did not come out in the right format. Please try again.") from e
+            messages += [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": f"That JSON has problems:\n{str(e)[:3000]}\n\n"
+                                            "Reply with the complete corrected JSON object only."},
+            ]
+
     if not game["sources"]:
         game["sources"] = sources
     return game
