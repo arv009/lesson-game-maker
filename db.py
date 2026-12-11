@@ -53,6 +53,8 @@ def _add_missing_columns() -> None:
     have = {c["name"] for c in inspect(_engine).get_columns("answers")}
     user_cols = {c["name"] for c in inspect(_engine).get_columns("users")}
     with _engine.begin() as c:
+        if "photo" not in user_cols:
+            c.execute(text("ALTER TABLE users ADD COLUMN photo TEXT NOT NULL DEFAULT ''"))
         if "avatar" not in user_cols:
             c.execute(text("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"))
         att_cols = {c["name"] for c in inspect(_engine).get_columns("attempts")}
@@ -68,7 +70,8 @@ def _create_tables() -> None:
     with _engine.begin() as c:
         c.execute(text("""CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
-            role TEXT NOT NULL, pw_hash TEXT NOT NULL, created BIGINT NOT NULL, avatar TEXT NOT NULL DEFAULT '')"""))
+            role TEXT NOT NULL, pw_hash TEXT NOT NULL, created BIGINT NOT NULL, avatar TEXT NOT NULL DEFAULT '',
+            photo TEXT NOT NULL DEFAULT '')"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS games (
             id TEXT PRIMARY KEY, teacher_id TEXT, code TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
             data TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created BIGINT NOT NULL)"""))
@@ -161,7 +164,7 @@ def login(username: str, password: str) -> dict | None:
     salt = rows[0]["pw_hash"].split("$", 1)[0]
     if not hmac.compare_digest(_hash(password, salt), rows[0]["pw_hash"]):
         return None
-    return {k: rows[0].get(k) or "" for k in ("id", "username", "name", "role", "avatar")}
+    return {k: rows[0].get(k) or "" for k in ("id", "username", "name", "role", "avatar", "photo")}
 
 
 # ------------------------------------------------------------------ games
@@ -169,6 +172,13 @@ def update_profile(user_id: str, name: str, avatar: str) -> None:
     if not name.strip():
         raise ValueError("Please enter your name.")
     _run("UPDATE users SET name = :n, avatar = :a WHERE id = :id", n=name.strip()[:40], a=avatar[:30], id=user_id)
+
+
+def update_photo(user_id: str, photo: str) -> None:
+    """A small profile photo as a data URI ("" removes it)."""
+    if photo and (not photo.startswith("data:image/jpeg;base64,") or len(photo) > 200_000):
+        raise ValueError("That photo could not be saved.")
+    _run("UPDATE users SET photo = :p WHERE id = :id", p=photo, id=user_id)
 
 
 def _new_code() -> str:

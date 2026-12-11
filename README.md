@@ -23,8 +23,10 @@ Philippines where the student is the hero and a guide character teaches them one
   own town. The facts and their sources are in `places.py`. Other Philippine settings are still available.
 - **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,
   Tikbalang, Kapre, Bakunawa, Sigbin, Nuno sa Punso), drawn in the game and written to be spooky but kid-friendly.
-- **Hero profiles**: students and teachers pick a game character (Arnis Warrior, Fisher Hero, Datu Chief and
-  more) shown on leaderboards and the dashboard. Rare, Epic and Legendary heroes unlock as students level up.
+- **Filipino hero profiles**: students pick a Philippine hero as their character (Lapu-Lapu, Gabriela Silang,
+  Jose Rizal, Andres Bonifacio, Tarlac's Francisco Makabulos and more), shown on leaderboards and the dashboard.
+  Heroes unlock in the order of history as students level up, and each comes with a short true fact.
+  Teachers upload their own photo instead (their initials show until they do).
 - **Full screen while playing**: the game fills the screen when a student begins, so nothing distracts them.
   Press Esc or "Exit full screen" to leave.
 - **Continue later**: progress is saved after every chapter (to the student's account, or on the device in

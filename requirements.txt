@@ -7,3 +7,4 @@ psycopg[binary]>=3.2
 pypdf>=5.0
 beautifulsoup4>=4.12
 requests>=2.31
+pillow>=10.0

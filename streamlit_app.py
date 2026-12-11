@@ -225,6 +225,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .hero-show b { font-size: 1.4rem; } .hero-show .tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; font-size: .8rem; font-weight: 800; color: #fff; margin-top: .3rem; }
 .hero-card { text-align: center; padding: .2rem 0 .1rem; }
 .hero-card b { display: block; margin-top: .2rem; } .hero-card small { display: block; color: #6b7280; min-height: 2.4em; }
+.hero-show .fact { margin-top: .5rem; font-size: .9rem; opacity: .95; max-width: 40rem; } .hero-show .fact b { font-size: .9rem; color: #facc15; }
 .hero-card .rar { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 </style>""", unsafe_allow_html=True)
 
@@ -233,12 +234,49 @@ def hero(subtitle: str) -> None:
     st.markdown(f'<div class="lgm-hero"><h1>MathLaro</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
 
 
+def teacher_profile_page(user: dict) -> None:
+    """Teachers use their own photo (or their initials) instead of a hero."""
+    st.markdown(f'''<div class="hero-show">{avatars.user_img(user, 110)}<div><div>Your profile</div>
+        <b>{escape(user["name"])}</b><div>Teacher</div></div></div>''', unsafe_allow_html=True)
+    with st.form("profile_name"):
+        a, b = st.columns([4, 1], vertical_alignment="bottom")
+        new_name = a.text_input("Name students see", value=user["name"], max_chars=40)
+        if b.form_submit_button("Save name", width="stretch"):
+            try:
+                db.update_profile(user["id"], new_name, user.get("avatar") or "")
+                user["name"] = new_name.strip()[:40]
+                st.toast("Name saved")
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
+    st.subheader("Profile photo")
+    st.caption("Upload a photo of yourself (JPG or PNG). It is cut into a square and made small. "
+               "Until you upload one, your initials are shown.")
+    up = st.file_uploader("Photo", type=["jpg", "jpeg", "png"], key="t_photo", label_visibility="collapsed")
+    a, b = st.columns(2)
+    if up is not None and a.button("Use this photo", type="primary", width="stretch"):
+        try:
+            photo = avatars.photo_from_upload(up.getvalue())
+            db.update_photo(user["id"], photo)
+            user["photo"] = photo
+            st.session_state.pop("t_photo", None)
+            st.toast("Photo saved")
+            st.rerun()
+        except ValueError as e:
+            st.error(str(e))
+    if user.get("photo") and b.button("Remove my photo", width="stretch"):
+        db.update_photo(user["id"], "")
+        user["photo"] = ""
+        st.rerun()
+
+
 def profile_page(user: dict, level: int | None) -> None:
     """Choose a hero and a display name. level=None means every hero is open (teachers)."""
     current = avatars.pick(user)
     ci = avatars.info(current)
     st.markdown(f'''<div class="hero-show">{avatars.img(current, 110)}<div><div>Your hero</div><b>{escape(ci["name"])}</b>
-        <div>{escape(ci["line"])}</div><span class="tag" style="background:{ci["color"]}">{ci["rarity"]}</span></div></div>''',
+        <div>{escape(ci["line"])}</div><span class="tag" style="background:{ci["color"]}">{ci["era"]}</span>
+        <div class="fact"><b>Did you know?</b> {escape(ci["fact"])}</div></div></div>''',
                 unsafe_allow_html=True)
     with st.form("profile_name"):
         a, b = st.columns([4, 1], vertical_alignment="bottom")
@@ -252,9 +290,10 @@ def profile_page(user: dict, level: int | None) -> None:
                 st.rerun()
             except ValueError as e:
                 st.error(str(e))
-    st.subheader("Choose your hero")
+    st.subheader("Choose your Filipino hero")
     if level is not None:
-        st.caption(f"You are Level {level}. Play games and earn XP to unlock Rare, Epic and Legendary heroes.")
+        st.caption(f"You are Level {level}. Travel through Philippine history: earn XP to unlock the heroes of the "
+                   "Katipunan, the Revolution and World War II.")
     keys = list(avatars.HEROES)
     for start in range(0, len(keys), 4):
         cols = st.columns(4)
@@ -264,7 +303,7 @@ def profile_page(user: dict, level: int | None) -> None:
             with col.container(border=True):
                 st.markdown(f'''<div class="hero-card"><img src="{avatars.uri(cid, locked)}" width="104">
                     <b>{escape(h["name"])}</b><small>{escape(h["line"])}</small>
-                    <span class="rar" style="color:{h["color"]}">{h["rarity"]}</span></div>''', unsafe_allow_html=True)
+                    <span class="rar" style="color:{h["color"]}">{h["era"]}</span></div>''', unsafe_allow_html=True)
                 if cid == current:
                     st.button("Chosen", key=f"hero-{cid}", disabled=True, width="stretch")
                 elif locked:
@@ -272,7 +311,7 @@ def profile_page(user: dict, level: int | None) -> None:
                 elif st.button("Choose", key=f"hero-{cid}", type="primary", width="stretch"):
                     db.update_profile(user["id"], user["name"], cid)
                     user["avatar"] = cid
-                    st.toast(f"You are now the {h['name']}!")
+                    st.toast(f"You chose {h['name']}!")
                     st.rerun()
 
 
@@ -524,7 +563,7 @@ if not user:
 
 # ================================================================ signed in
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
-top_r.markdown(f'<div class="me-chip">{avatars.img(avatars.pick(user), 34)}{escape(user["name"])}</div>',
+top_r.markdown(f'<div class="me-chip">{avatars.user_img(user, 34)}{escape(user["name"])}</div>',
                unsafe_allow_html=True)
 top_r.button("Log out", on_click=logout, width="stretch")
 
@@ -677,7 +716,7 @@ if user["role"] == "teacher":
                     st.rerun()
 
     elif st.session_state.t_view == "profile":
-        profile_page(user, None)
+        teacher_profile_page(user)
         delete_account_box(user)
 
     elif st.session_state.t_view == "sections":
