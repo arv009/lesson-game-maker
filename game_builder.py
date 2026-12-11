@@ -10,6 +10,7 @@ Step 2 - design:   Claude turns the teacher's input + research notes into a
 from __future__ import annotations
 
 import json
+import re
 from typing import List, Literal
 
 import anthropic
@@ -295,6 +296,10 @@ How to write math (very important):
   Write "\( \frac{1}{2} \)" not "one half", "\( x^2 \)" not "x squared", "\( 3 \times 4 \)" not "3 times 4".
 - This applies to text, formula (the formula field is raw LaTeX with no \( \)), steps, questions,
   choices, hints, explanations, recaps, matching terms and definitions, and boss challenges.
+- Words are never put inside LaTeX: "\( Multiply every term by 2 \)" shows with no spaces. Only symbols,
+  numbers and letters for variables go inside \( \). The formula field holds a real formula with symbols
+  (e.g. "D = b^2 - 4ac"); if the idea is a rule in words, write it in text and leave formula empty.
+- Chapter titles do not start with "Chapter 1:" (the game adds the chapter number itself).
 - Money uses the word or code (e.g. "50 pesos", "PHP 50"), never a dollar sign.
 - The answer field of number, number_line and fill_blank questions is plain text with no LaTeX.
 
@@ -383,6 +388,7 @@ def _validate_game(text: str) -> dict:
         c = next((f for f in FOLKLORE if f in game["boss"]["name"].lower()), FOLKLORE[len(game["title"]) % len(FOLKLORE)])
     game["boss"]["creature"] = c
     for ch in game["chapters"]:  # cheap checks the schema itself cannot express
+        ch["title"] = re.sub(r"^\s*chapter\s*\d+\s*[:.\-\u2013]\s*", "", ch["title"], flags=re.I) or ch["title"]
         for b in ch["beats"]:
             if b["kind"] == "question" and b["time_limit"]:
                 b["time_limit"] = max(30, min(360, int(b["time_limit"])))

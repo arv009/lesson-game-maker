@@ -33,6 +33,10 @@ Philippines where the student is the hero and a guide character teaches them one
   on track, doing great, not started), first-try accuracy, plays, hints, where they stopped and progress over time; chapter and final quiz results (pass rates, tries, who has not passed); which skills
   the class finds hardest; the hardest questions with the most common wrong answers; a page for each student;
   and CSV downloads for Excel or Google Sheets.
+- **Offline scores count too**: at the end of the offline file, students click **Save my results file**.
+  Back online, they upload it in **Join a game** and the score and answers are added to the leaderboard
+  and the teacher's dashboard (shown as offline plays). Files that were changed or belong to another game
+  are refused, and each play can be added only once.
 - **Dropped students**: in **My sections**, teachers tick Dropped for a student who left the class. The
   student is hidden from the dashboard, game results and downloads. Nothing is deleted, so it can be undone.
 - **Delete my account**: teachers and students can delete their own account from their profile page. To

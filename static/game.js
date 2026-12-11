@@ -68,6 +68,20 @@ function plainMath(t) { // used only if the formula library could not load
     .replace(/\\neq/g, '\u2260').replace(/\\pi/g, '\u03c0').replace(/\^2/g, '\u00b2').replace(/\^3/g, '\u00b3')
     .replace(/\\%/g, '%').replace(/\\[a-z]+/gi, '').replace(/[{}]/g, '');
 }
+// Words inside a formula: KaTeX drops the spaces and slants the letters ("Multiplyeveryterm..."),
+// so runs of real words become \text{...} with their spaces kept.
+function fixWords(tex) {
+  if (/\\(text|mathrm|operatorname|textbf)\b/.test(tex)) return tex;
+  return tex.replace(/(?<![\\A-Za-z])[A-Za-z]{3,}(?:\s+[A-Za-z]+)*(?![A-Za-z])/g, w => `\\text{${w}}`);
+}
+// A "formula" that is only words is shown as normal text, not as math.
+const isWordsOnly = f => !/[\\=+\-*\/^_<>\u00d7\u00f7\d]/.test(f) && /[A-Za-z]{3,}\s+[A-Za-z]/.test(f);
+function formulaBox(f) {
+  if (!f) return '';
+  return isWordsOnly(f) ? `<div class="formula formula-text">${esc(f)}</div>` : `<div class="formula">${esc('\\[' + f + '\\]')}</div>`;
+}
+// Chapter titles sometimes repeat "Chapter 1:"; the game adds the number itself.
+const chTitle = C => String(C.title || '').replace(/^\s*chapter\s*\d+\s*[:.\-\u2013]\s*/i, '');
 function mathify(root) {
   if (!root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
@@ -81,7 +95,7 @@ function mathify(root) {
     t.replace(MATH_RE, (m, inline, display, i) => {
       frag.append(t.slice(last, i));
       const span = document.createElement('span');
-      const tex = inline ?? display;
+      const tex = fixWords(inline ?? display);
       if (window.katex) {
         try { katex.render(display != null ? tex : '\\displaystyle ' + tex, span, {throwOnError: false, displayMode: display != null}); }
         catch (_) { span.textContent = plainMath(tex); }
@@ -416,12 +430,12 @@ function showChapter(ci) {
     <div class="chapter-card">
       ${photo(C.image, 'chapter-photo')}
       <div class="level-tag">Chapter ${ci + 1} of ${CHAPTERS.length}</div>
-      <h2 class="level-name">${esc(C.title)}</h2>
+      <h2 class="level-name">${esc(chTitle(C))}</h2>
       <p class="muted">In this chapter: ${esc(C.objective)}</p>
       ${GAME_TYPES[C.game_type] ? `<div class="game-type"><b>${GAME_TYPES[C.game_type][0]}</b> ${GAME_TYPES[C.game_type][1]}</div>` : ''}
     </div>
     <button class="btn primary big" id="read">Start the chapter</button>`);
-  narrate(`${ci === 0 ? G.story_intro + ' ' : ''}Chapter ${ci + 1}. ${C.title}.`);
+  narrate(`${ci === 0 ? G.story_intro + ' ' : ''}Chapter ${ci + 1}. ${chTitle(C)}.`);
   document.getElementById('read').onclick = () => { sfx.click(); Narrator.stop(); playBeat(ci, 0); };
 }
 
@@ -430,14 +444,14 @@ function playBeat(ci, bi) {
   if (bi >= C.beats.length) return (C.quiz && C.quiz.length) ? quizIntro(ci, 1) : chapterComplete(ci);
   const b = C.beats[bi];
   const next = () => { Narrator.stop(); playBeat(ci, bi + 1); };
-  const header = `<div class="beat-top"><span class="level-tag">Chapter ${ci + 1}: ${esc(C.title)}</span>
+  const header = `<div class="beat-top"><span class="level-tag">Chapter ${ci + 1}: ${esc(chTitle(C))}</span>
     <span class="beat-dots">${C.beats.map((_, i) => `<i class="${i < bi ? 'done' : i === bi ? 'now' : ''}"></i>`).join('')}</span></div>`;
 
   if (b.kind === 'question') {
     advance();
     const q = toQuestion(b), o = {label: `Chapter ${ci + 1}`, levelIndex: ci, teach: true, header, seed: ci * 31 + bi + 3};
     const taught = C.beats.slice(0, bi).filter(x => x.kind === 'lesson' && x.key_term);
-    q.skill = taught.length ? taught[taught.length - 1].key_term : C.title;
+    q.skill = taught.length ? taught[taught.length - 1].key_term : chTitle(C);
     const hasChoices = ['multiple_choice', 'true_false'].includes(q.type) && q.choices.length >= 2;
     if (C.game_type === 'platform_run' && hasChoices) return platformQuestion(q, o, next);
     if (C.game_type === 'meteor_blaster' && hasChoices) return meteorQuestion(q, o, next);
@@ -452,7 +466,7 @@ function playBeat(ci, bi) {
       <div class="lesson-beat pop">
         ${b.key_term ? `<div class="new-idea">New idea: <b>${esc(b.key_term)}</b></div>` : ''}
         <p class="beat-text">${esc(b.text)}</p>
-        ${b.formula ? `<div class="formula">${esc('\\[' + b.formula + '\\]')}</div>` : ''}
+        ${formulaBox(b.formula)}
         ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
         ${b.simpler ? `<button class="btn ghost small" id="simpler">Explain it more simply</button><div class="simpler" id="simpler-text" hidden>${esc(b.simpler)}</div>` : ''}
         ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
@@ -488,7 +502,7 @@ function quizIntro(ci, attempt) {
   screen(`
     <div class="quiz-card">
       <div class="level-tag">${final ? 'Final quiz' : `Chapter ${ci + 1} quiz`}${attempt > 1 ? ` (try ${attempt})` : ''}</div>
-      <h2>${final ? 'Show what you learned in the whole lesson' : `Quiz: ${esc(C.title)}`}</h2>
+      <h2>${final ? 'Show what you learned in the whole lesson' : `Quiz: ${esc(chTitle(C))}`}</h2>
       <ul class="quiz-rules">
         <li><b>${list.length} questions</b>${final ? ' from every chapter' : ' about this chapter'}</li>
         <li>Passing score: <b>${MODULE.pass_mark}%</b> (${Math.ceil(list.length * MODULE.pass_mark / 100)} of ${list.length} right)</li>
@@ -502,7 +516,7 @@ function quizIntro(ci, attempt) {
   byId('startquiz').onclick = () => {
     sfx.click();
     const qs = (attempt > 1 ? shuffle(list) : list).map(q => ({...q,
-      skill: q.skill || (final ? 'Final quiz' : C.title)}));
+      skill: q.skill || (final ? 'Final quiz' : chTitle(C))}));
     const run = {correct: 0};
     const ask = i => {
       if (i >= qs.length) return quizResult(ci, attempt, run.correct, qs.length);
@@ -554,7 +568,7 @@ function reviewChapter(ci, attempt) {
     ${lessons.map((b, i) => `<div class="lesson-beat review-card ${missed.includes(b.key_term) ? 'focus' : ''}">
         ${b.key_term ? `<div class="new-idea"><b>${esc(b.key_term)}</b></div>` : ''}
         <p class="beat-text">${esc(b.text)}</p>
-        ${b.formula ? `<div class="formula">${esc('\\[' + b.formula + '\\]')}</div>` : ''}
+        ${formulaBox(b.formula)}
         ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
         ${b.simpler ? `<button class="btn ghost small simpler-btn" data-i="${i}">Explain it more simply</button><div class="simpler" id="simpler-${i}" hidden>${esc(b.simpler)}</div>` : ''}
         ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
@@ -1387,9 +1401,11 @@ async function finale() {
   if (state.hintsUsed === 0) badges.push([ICON.bolt, 'No Hints Needed', 'Never used a hint']);
 
   const accuracy = Math.round(pct * 100);
-  if (window.REPORT_SCORE) window.REPORT_SCORE({run: RUN_ID, score: state.teams[0].score, correct: state.correct,
+  const result = {run: RUN_ID, score: state.teams[0].score, correct: state.correct,
     answered: state.answered, best_streak: state.bestStreak, stars, boss: state.bossBeaten, hints: state.hintsUsed,
-    answers: state.log, quizzes: state.quizzes});
+    answers: state.log, quizzes: state.quizzes};
+  if (window.REPORT_SCORE) window.REPORT_SCORE(result);
+  const canUpload = window.OFFLINE_FILE && !window.REPORT_SCORE && !TEAM_MODE;
   const entries = state.teams.map(t => ({name: t.name, score: t.score, accuracy}));
   const hof = await saveScores(entries);
   const top = Math.max(...state.teams.map(t => t.score));
@@ -1407,6 +1423,10 @@ async function finale() {
     ${TEAM_MODE ? `<div class="leaderboard"><h3>Team standings</h3><ol>${ranking.map(t =>
         `<li><span>${esc(t.name)}</span><b>${t.score}</b></li>`).join('')}</ol></div>`
       : `<div class="final-score">Final score <b id="final">0</b></div>`}
+    ${canUpload ? `<div class="results-file"><h3>Get your score on the class leaderboard</h3>
+      <p>Save your results file now. When you are back online, log in to MathLaro, open <b>Join a game</b>
+      and upload this file. Your score and answers are added for your teacher.</p>
+      <button class="btn primary" id="save-results">Save my results file</button></div>` : ''}
     ${badges.length ? `<div class="badges">${badges.map(([ic, n, d]) =>
         `<div class="badge"><div class="b-icon">${ic}</div><b>${n}</b><small>${d}</small></div>`).join('')}</div>` : ''}
     <div class="leaderboard hof"><h3>${window.LEADERBOARD ? 'Class leaderboard' : 'Hall of Fame'}</h3><ol>${hof.map(h =>
@@ -1421,12 +1441,28 @@ async function finale() {
     ${G.sources && G.sources.length ? `<details class="sources"><summary>Sources used</summary><ul>${
       G.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join('')}</ul></details>` : ''}
     <button class="btn primary big" onclick="location.reload()">Play again</button>`);
+  if (canUpload) document.getElementById('save-results').onclick = () => saveResultsFile(result);
   document.getElementById('progress').style.width = '100%';
   const fin = document.getElementById('final');
   if (fin) { const s = performance.now(); (function r(n) { const k = Math.min(1, (n - s) / 1500);
     fin.textContent = Math.round(state.teams[0].score * k); if (k < 1) requestAnimationFrame(r); })(s); }
   const winner = TEAM_MODE ? `${ranking[0].name} wins with ${ranking[0].score} points!` : `Your final score is ${state.teams[0].score} points.`;
   narrate(`${state.bossBeaten ? 'Victory! ' + (G.boss.defeat_text || 'You defeated ' + G.boss.name + '!') : 'The boss escaped this time.'} ${G.story_ending || ''} ${winner} Your rank is ${rank}. ${isRecord ? 'That is a new high score!' : ''}`);
+}
+
+// ---------- offline file: results to upload later ----------
+function saveResultsFile(result) {
+  const data = {kind: 'mathlaro-results', v: 1, game_id: GAME_ID, title: G.title, player: state.teams[0].name,
+    finished: new Date().toISOString(), result};
+  const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+  const name = `mathlaro-results-${slug(G.title) || 'game'}-${slug(state.teams[0].name) || 'player'}.json`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  const btn = document.getElementById('save-results');
+  btn.textContent = 'Saved! Look for it in your Downloads';
+  btn.insertAdjacentHTML('afterend', `<p class="muted">File name: ${esc(name)}</p>`);
 }
 
 // ---------- confetti ----------

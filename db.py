@@ -55,6 +55,9 @@ def _add_missing_columns() -> None:
     with _engine.begin() as c:
         if "avatar" not in user_cols:
             c.execute(text("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"))
+        att_cols = {c["name"] for c in inspect(_engine).get_columns("attempts")}
+        if "offline" not in att_cols:
+            c.execute(text("ALTER TABLE attempts ADD COLUMN offline INTEGER NOT NULL DEFAULT 0"))
         if "quiz" not in have:
             c.execute(text("ALTER TABLE answers ADD COLUMN quiz TEXT NOT NULL DEFAULT ''"))
         if "quiz_try" not in have:
@@ -76,7 +79,7 @@ def _create_tables() -> None:
             id TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
             score INTEGER NOT NULL, correct INTEGER NOT NULL, answered INTEGER NOT NULL,
             best_streak INTEGER NOT NULL, stars INTEGER NOT NULL, boss INTEGER NOT NULL,
-            hints INTEGER NOT NULL, created BIGINT NOT NULL)"""))
+            hints INTEGER NOT NULL, created BIGINT NOT NULL, offline INTEGER NOT NULL DEFAULT 0)"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS answers (
             id TEXT PRIMARY KEY, run_id TEXT NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
             chapter INTEGER, boss INTEGER NOT NULL, retry INTEGER NOT NULL, skill TEXT NOT NULL,
@@ -244,20 +247,65 @@ def student_games(student_id: str) -> list[dict]:
     return [_game_row(r) for r in rows]
 
 
-def record_attempt(game_id: str, student_id: str, r: dict) -> bool:
+def record_attempt(game_id: str, student_id: str, r: dict, offline: bool = False, when: int | None = None) -> bool:
     """Saves one finished play-through. Returns False if it was already saved."""
     run_id = str(r.get("run", ""))[:60]
     if not run_id or _rows("SELECT id FROM attempts WHERE run_id = :r", r=run_id):
         return False
     _run("INSERT INTO attempts (id, run_id, game_id, student_id, score, correct, answered, best_streak, "
-         "stars, boss, hints, created) VALUES (:id, :run, :g, :s, :score, :c, :a, :bs, :st, :b, :h, :t)",
+         "stars, boss, hints, created, offline) VALUES (:id, :run, :g, :s, :score, :c, :a, :bs, :st, :b, :h, :t, :off)",
          id=uuid.uuid4().hex, run=run_id, g=game_id, s=student_id,
          score=max(0, min(int(r.get("score", 0)), 100_000)), c=int(r.get("correct", 0)),
          a=int(r.get("answered", 0)), bs=int(r.get("best_streak", 0)), st=int(r.get("stars", 0)),
-         b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=int(time.time()))
+         b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=when or int(time.time()), off=int(offline))
     _save_answers(run_id, game_id, student_id, r.get("answers"))
     _save_quizzes(run_id, game_id, student_id, r.get("quizzes"))
     return True
+
+
+def _questions_in(node, out: set) -> set:
+    """Every question text in a game (chapters, quizzes, boss), to check an uploaded results file."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "question" and isinstance(v, str):
+                out.add(v[:300].strip())  # the game logs the first 300 characters
+            else:
+                _questions_in(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            _questions_in(v, out)
+    return out
+
+
+def upload_offline(student_id: str, data) -> dict:
+    """Adds a results file saved by the offline game. Returns the game. Raises ValueError for the student."""
+    if not isinstance(data, dict) or data.get("kind") != "mathlaro-results" or not isinstance(data.get("result"), dict):
+        raise ValueError("This is not a MathLaro results file.")
+    game = get_game(str(data.get("game_id", "")))
+    if not game:
+        raise ValueError("The game in this file is not in MathLaro anymore. Ask your teacher.")
+    r = data["result"]
+    answers = r.get("answers") if isinstance(r.get("answers"), list) else []
+    known = _questions_in(game["data"], set())
+    try:
+        answered, correct = int(r.get("answered", 0)), int(r.get("correct", 0))
+    except (TypeError, ValueError):
+        raise ValueError("This results file is damaged.") from None
+    if not answers or any(not isinstance(a, dict) or str(a.get("question", ""))[:300].strip() not in known for a in answers) \
+            or not 0 <= correct <= answered <= len(answers) + 5:
+        raise ValueError("This results file does not match the game. It may have been changed.")
+    when = None
+    try:  # keep the day it was played (for streaks and progress charts), never a future time
+        from datetime import datetime as _dt
+        t = int(_dt.fromisoformat(str(data.get("finished", "")).replace("Z", "+00:00")).timestamp())
+        when = t if 0 < t <= time.time() + 300 else None
+    except ValueError:
+        pass
+    _run("INSERT INTO joins (student_id, game_id, joined) VALUES (:s, :g, :t) ON CONFLICT DO NOTHING",
+         s=student_id, g=game["id"], t=int(time.time()))
+    if not record_attempt(game["id"], student_id, r, offline=True, when=when):
+        raise ValueError(f"These results for {game['title']} were already added.")
+    return game
 
 
 def _save_quizzes(run_id: str, game_id: str, student_id: str, quizzes) -> None:
@@ -447,7 +495,7 @@ def teacher_roster(teacher_id: str) -> list[dict]:
 def teacher_attempts(teacher_id: str) -> list[dict]:
     """Every finished play-through of this teacher's games."""
     return _rows("""SELECT a.run_id, a.game_id, g.title, a.student_id, u.name, a.score, a.correct, a.answered,
-                a.best_streak, a.stars, a.boss, a.hints, a.created
+                a.best_streak, a.stars, a.boss, a.hints, a.created, a.offline
             FROM attempts a JOIN users u ON u.id = a.student_id JOIN games g ON g.id = a.game_id
             WHERE g.teacher_id = :t ORDER BY a.created""", t=teacher_id)
 

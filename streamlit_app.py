@@ -738,7 +738,8 @@ if user["role"] == "teacher":
             st.markdown(answer_key_md(g["data"]))
         with tabs[5]:
             st.markdown("Download this game as one file that plays **without internet**. Share it by USB, Bluetooth, "
-                        "Messenger or SHAREit. Scores from the offline file are not added to the leaderboard.")
+                        "Messenger or SHAREit. At the end, students click **Save my results file**; when they are back "
+                        "online they upload it in **Join a game**, and the score is added to the leaderboard.")
             st.download_button("Download for offline play", data=offline_file(gid, json.dumps(g["data"], sort_keys=True)),
                                file_name=offline_file_name(g["data"]), mime="text/html", type="primary")
         with tabs[6]:
@@ -781,6 +782,19 @@ else:
                     st.rerun()
                 except ValueError as e:
                     st.error(str(e))
+        with st.container(border=True):
+            st.markdown("**Played the offline file?** Upload your results file to add your score to the leaderboard.")
+            st.caption("At the end of the offline game, click Save my results file. The file is in your Downloads "
+                       "and its name starts with mathlaro-results.")
+            up = st.file_uploader("Results file", type=["json"], accept_multiple_files=True, key="offline_up",
+                                  label_visibility="collapsed")
+            if up and st.button("Add my results", type="primary"):
+                for f in up:
+                    try:
+                        g = db.upload_offline(me, json.loads(f.getvalue().decode("utf8", "ignore")))
+                        st.success(f"Added: {g['title']}")
+                    except (ValueError, UnicodeError) as e:
+                        st.error(f"{f.name}: {e if not isinstance(e, json.JSONDecodeError) else 'This is not a MathLaro results file.'}")
         if st.session_state.get("s_joined_section"):
             st.success(f"You are now in section {st.session_state.pop('s_joined_section')}. "
                        "Ask your teacher for the game code to start playing.")

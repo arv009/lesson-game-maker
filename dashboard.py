@@ -32,7 +32,7 @@ def load(teacher_id: str, game_id: str | None = None, section: str | None = None
                           columns=["student_id", "name", "avatar", "username", "game_id", "title", "joined"])
     attempts = pd.DataFrame(db.teacher_attempts(teacher_id),
                             columns=["run_id", "game_id", "title", "student_id", "name", "score", "correct",
-                                     "answered", "best_streak", "stars", "boss", "hints", "created"])
+                                     "answered", "best_streak", "stars", "boss", "hints", "created", "offline"])
     answers = pd.DataFrame(db.teacher_answers(teacher_id),
                            columns=["run_id", "game_id", "title", "student_id", "name", "chapter", "boss", "retry",
                                     "skill", "question", "answer", "qtype", "mode", "first_try", "correct", "tries",
@@ -145,6 +145,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Games joined": int(p["joined"]),
             "Games finished": int(a.game_id.nunique()) if len(a) else 0,
             "Plays": len(a),
+            "Offline plays": int(a.offline.sum()) if len(a) else 0,
             "Best scores (XP)": int(best),
             "Hints used": int(a.hints.sum()) if len(a) else 0,
             "Change": trend,
@@ -154,7 +155,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Last played": a["when"].iloc[-1].strftime("%b %d, %I:%M %p") if len(a) else "",
             "_id": sid,
         })
-    out = pd.DataFrame(rows, columns=["Hero", "Student", "Section", "Status", "First-try %", "Games joined", "Games finished", "Plays",
+    out = pd.DataFrame(rows, columns=["Hero", "Student", "Section", "Status", "First-try %", "Games joined", "Games finished", "Plays", "Offline plays",
                                       "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Final quiz %", "Now on", "Last played", "_id"])
     for col in ("First-try %", "Final quiz %"):
         out[col] = pd.to_numeric(out[col], errors="coerce").round().astype("Int64")

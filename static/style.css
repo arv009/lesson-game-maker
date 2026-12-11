@@ -334,3 +334,7 @@ html.focus-mode { background: #0b1f4d; }
 .boss-kind { font-size: .85rem; font-weight: 700; color: #b91c1c; letter-spacing: .03em; }
 @keyframes bossFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .boss-art { animation: none; } }
+/* v9: a formula box that is a rule in words */
+.formula.formula-text { text-align: center; font-size: 1.15rem; font-weight: 600; color: #1e1b4b; line-height: 1.5; padding: .7em 1em; }
+.results-file { border: 2px dashed #0038A8; border-radius: 14px; padding: .8rem 1.1rem; margin: 1rem 0; background: #eef3ff; }
+.results-file h3 { margin: 0 0 .3rem; color: #0038A8; }

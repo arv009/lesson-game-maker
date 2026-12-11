@@ -115,7 +115,7 @@ def game_page(game_id: str, game: dict, offline: bool = False) -> str:
 <main id="stage" class="stage"></main>
 <canvas id="confetti"></canvas>
 <script id="game-data" type="application/json">{data}</script>
-<script>window.GAME_ID = {json.dumps(game_id)}; window.LOCAL_SCORES = true;</script>
+<script>window.GAME_ID = {json.dumps(game_id)}; window.LOCAL_SCORES = true; window.OFFLINE_FILE = {json.dumps(offline)};</script>
 <script>{js}</script>
 </body></html>"""
 
