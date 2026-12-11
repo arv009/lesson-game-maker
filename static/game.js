@@ -1221,11 +1221,98 @@ function showMatching() {
   });
 }
 
+// ---------- folklore bosses (original cartoon drawings, no image files) ----------
+const BOSS_ART = (() => {
+  const K = '#120a1f';
+  const o = (w = 3) => `stroke="${K}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  const eyes = (x1, x2, y, r = 7, c = '#F9423A') =>
+    [x1, x2].map(x => `<circle cx="${x}" cy="${y}" r="${r + 5}" fill="${c}" opacity=".25"/>` +
+      `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .8}" fill="${c}" ${o(2)}/><circle cx="${x}" cy="${y}" r="${r * .32}" fill="#fff8e1"/>`).join('');
+  const fangs = (x, y, w) => `<path d="M${x} ${y} Q${x + w / 2} ${y + 16} ${x + w} ${y}" fill="#3b0a14" ${o(2.5)}/>` +
+    `<path d="M${x + 6} ${y + 1} L${x + 10} ${y + 10} L${x + 14} ${y + 2} Z M${x + w - 14} ${y + 2} L${x + w - 10} ${y + 10} L${x + w - 6} ${y + 1} Z" fill="#fff" ${o(1.5)}/>`;
+  const sky = (id, top, bottom) => `<defs><linearGradient id="sk${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/>` +
+    `<stop offset="1" stop-color="${bottom}"/></linearGradient></defs><rect width="200" height="200" fill="url(#sk${id})"/>` +
+    [[20, 22], [48, 40], [170, 30], [150, 60], [30, 70], [120, 18]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="#fff" opacity=".8"/>`).join('');
+  const moon = (x = 160, y = 38, r = 18) => `<circle cx="${x}" cy="${y}" r="${r + 10}" fill="#fde68a" opacity=".15"/><circle cx="${x}" cy="${y}" r="${r}" fill="#fef3c7"/>`;
+  const art = {
+    aswang: {name: 'Aswang', svg: sky('a', '#1e1b4b', '#4c1d95') + moon(155, 40) +
+      `<path d="M30 200 Q40 170 70 165 L130 165 Q160 170 170 200 Z" fill="#14532d" opacity=".6"/>` +
+      `<path d="M58 200 Q52 128 100 108 Q148 128 142 200 Z" fill="#3b2a4a" ${o()}/>` +
+      `<path d="M62 150 Q36 150 30 176 M30 176 L22 170 M30 176 L24 182 M30 176 L34 186" fill="none" ${o(5)} stroke="#3b2a4a"/>` +
+      `<path d="M62 150 Q36 150 30 176 M30 176 L22 170 M30 176 L24 182 M30 176 L34 186" fill="none" ${o(2)}/>` +
+      `<path d="M138 150 Q164 150 170 176 M170 176 L178 170 M170 176 L176 182 M170 176 L166 186" fill="none" ${o(5)} stroke="#3b2a4a"/>` +
+      `<path d="M138 150 Q164 150 170 176 M170 176 L178 170 M170 176 L176 182 M170 176 L166 186" fill="none" ${o(2)}/>` +
+      `<path d="M58 96 L44 70 L66 78 L62 48 L82 66 L92 36 L104 62 L118 38 L122 66 L142 50 L136 78 L158 72 L142 98 L150 124 L56 124 Z" fill="#1a1023" ${o()}/>` +
+      `<ellipse cx="100" cy="94" rx="32" ry="30" fill="#7c6a8a" ${o()}/>` + eyes(87, 113, 88, 7) +
+      `<path d="M78 76 L94 82 M122 76 L106 82" ${o(3.5)}/>` + fangs(84, 104, 32)},
+    manananggal: {name: 'Manananggal', svg: sky('m', '#0f172a', '#581c87') + moon(100, 34, 16) +
+      `<path d="M96 112 Q60 70 10 84 Q22 96 18 108 Q34 104 38 118 Q52 110 60 124 Q74 114 92 128 Z" fill="#2a1636" ${o()}/>` +
+      `<path d="M104 112 Q140 70 190 84 Q178 96 182 108 Q166 104 162 118 Q148 110 140 124 Q126 114 108 128 Z" fill="#2a1636" ${o()}/>` +
+      `<path d="M92 112 L38 118 M92 112 L60 124 M108 112 L162 118 M108 112 L140 124" ${o(1.5)} stroke="#6b21a8"/>` +
+      `<path d="M78 98 Q72 150 70 168 L130 168 Q128 150 122 98 Z" fill="#1a1023" ${o()}/>` +
+      `<path d="M84 118 Q84 104 100 102 Q116 104 116 118 L114 150 Q100 158 86 150 Z" fill="#b4c7a8" ${o()}/>` +
+      `<path d="M88 152 Q86 170 92 186 M100 156 Q102 176 98 196 M112 152 Q116 168 110 184" fill="none" stroke="#be123c" stroke-width="4" stroke-linecap="round" opacity=".75"/>` +
+      `<ellipse cx="100" cy="82" rx="22" ry="24" fill="#b4c7a8" ${o()}/>` +
+      `<path d="M78 84 Q76 56 100 56 Q124 56 122 84 Q112 66 100 68 Q88 66 78 84 Z" fill="#1a1023" ${o(2)}/>` + eyes(91, 109, 84, 5) + fangs(89, 95, 22)},
+    tikbalang: {name: 'Tikbalang', svg: sky('t', '#172554', '#3f6212') + moon(40, 36, 15) +
+      `<path d="M0 200 L0 170 Q40 160 60 175 Q100 160 140 172 Q170 160 200 168 L200 200 Z" fill="#14532d" ${o(2)}/>` +
+      `<path d="M84 200 L88 150 M116 200 L112 150" ${o(10)} stroke="#5b3a29"/><path d="M84 200 L88 150 M116 200 L112 150" fill="none" ${o(2)}/>` +
+      `<path d="M78 156 Q76 112 100 104 Q124 112 122 156 Z" fill="#5b3a29" ${o()}/>` +
+      `<path d="M80 118 Q50 132 42 162 M120 118 Q150 132 158 162" fill="none" ${o(9)} stroke="#5b3a29"/><path d="M80 118 Q50 132 42 162 M120 118 Q150 132 158 162" fill="none" ${o(2)}/>` +
+      `<path d="M90 30 L82 6 L98 22 Z M110 30 L118 6 L102 22 Z" fill="#5b3a29" ${o(2)}/>` +
+      `<path d="M98 22 Q126 26 130 52 Q138 72 128 96 Q122 74 116 60 Z" fill="#111" ${o(2)}/>` +
+      `<path d="M84 34 Q100 18 116 34 L122 84 Q120 106 100 108 Q80 106 78 84 Z" fill="#7a4e36" ${o()}/>` +
+      `<ellipse cx="100" cy="94" rx="18" ry="13" fill="#a47148" ${o(2)}/><circle cx="93" cy="96" r="2.5" fill="${K}"/><circle cx="107" cy="96" r="2.5" fill="${K}"/>` +
+      eyes(89, 111, 52, 5, '#facc15') +
+      `<path d="M90 102 Q100 108 110 102" fill="none" ${o(2)}/>`},
+    kapre: {name: 'Kapre', svg: sky('k', '#022c22', '#052e16') + moon(165, 32, 14) +
+      `<path d="M20 200 Q30 120 18 40 Q40 30 60 44 Q56 120 70 200 Z" fill="#3f2e1e" ${o()}/>` +
+      `<path d="M10 44 Q30 4 70 20 Q110 0 140 26 Q118 30 96 22 Q70 40 10 44 Z" fill="#14532d" ${o(2)}/>` +
+      `<path d="M30 200 Q28 180 14 196 M60 200 Q66 180 80 196" fill="none" ${o(3)} stroke="#3f2e1e"/>` +
+      `<ellipse cx="122" cy="150" rx="52" ry="50" fill="#4a3222" ${o()}/>` +
+      `<path d="M86 130 l6 8 M100 160 l6 8 M140 128 l6 8 M150 160 l-6 8 M120 178 l4 8" ${o(2)} stroke="#2b1d13"/>` +
+      `<ellipse cx="122" cy="86" rx="30" ry="30" fill="#6b4630" ${o()}/>` +
+      `<path d="M92 92 Q96 140 122 144 Q148 140 152 92 Q140 104 122 104 Q104 104 92 92 Z" fill="#1c130d" ${o(2.5)}/>` +
+      `<path d="M94 70 Q100 52 122 52 Q144 52 150 70 Q136 62 122 64 Q108 62 94 70 Z" fill="#1c130d" ${o(2)}/>` + eyes(111, 133, 82, 6, '#facc15') +
+      `<path d="M112 112 Q122 118 132 112" fill="none" stroke="#fef3c7" stroke-width="2.5" stroke-linecap="round"/>`},
+    bakunawa: {name: 'Bakunawa', svg: sky('b', '#0c1445', '#0e7490') +
+      `<circle cx="150" cy="44" r="30" fill="#fde68a" opacity=".18"/><circle cx="150" cy="44" r="22" fill="#fef3c7"/>` +
+      `<path d="M10 190 Q40 150 70 170 Q100 190 110 150 Q118 110 92 104 Q70 100 76 76 Q84 52 118 52" fill="none" stroke="${K}" stroke-width="30" stroke-linecap="round"/>` +
+      `<path d="M10 190 Q40 150 70 170 Q100 190 110 150 Q118 110 92 104 Q70 100 76 76 Q84 52 118 52" fill="none" stroke="#0f766e" stroke-width="24" stroke-linecap="round"/>` +
+      `<path d="M10 190 Q40 150 70 170 Q100 190 110 150 Q118 110 92 104 Q70 100 76 76 Q84 52 118 52" fill="none" stroke="#5eead4" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"/>` +
+      `<path d="M112 38 Q130 28 146 38 L150 46 L132 50 L150 56 L144 66 Q126 72 112 64 Z" fill="#0f766e" ${o()}/>` +
+      `<path d="M134 50 L148 46 M134 52 L148 58" ${o(2)}/>` +
+      `<path d="M120 36 L114 20 L126 32 Z M130 32 L130 16 L136 32 Z" fill="#facc15" ${o(2)}/>` + eyes(124, 124, 44, 5) +
+      `<path d="M0 186 Q20 176 40 186 T80 186 T120 186 T160 186 T200 186 L200 200 L0 200 Z" fill="#1e3a8a" ${o(2)}/>`},
+    sigbin: {name: 'Sigbin', svg: sky('s', '#1c1917', '#44403c') + moon(40, 40, 14) +
+      `<path d="M0 200 L0 176 Q100 164 200 176 L200 200 Z" fill="#292524" ${o(2)}/>` +
+      `<path d="M150 140 Q190 120 186 80 Q182 60 170 70 Q178 100 146 124" fill="none" ${o(6)} stroke="#57534e"/><path d="M150 140 Q190 120 186 80 Q182 60 170 70 Q178 100 146 124" fill="none" ${o(2)}/>` +
+      `<path d="M60 178 L66 150 M140 178 L134 150 M76 178 L82 152 M124 178 L120 152" ${o(7)} stroke="#57534e"/>` +
+      `<ellipse cx="100" cy="140" rx="48" ry="26" fill="#57534e" ${o()}/>` +
+      `<path d="M58 122 L36 70 L60 100 Z M84 114 L96 62 L98 106 Z" fill="#78716c" ${o(2.5)}/>` +
+      `<ellipse cx="68" cy="124" rx="26" ry="22" fill="#78716c" ${o()}/>` + eyes(60, 78, 120, 5.5, '#a3e635') + fangs(56, 134, 24)},
+    nuno: {name: 'Nuno sa Punso', svg: sky('n', '#14532d', '#365314') + moon(160, 34, 12) +
+      `<path d="M20 200 Q40 120 100 116 Q160 120 180 200 Z" fill="#92400e" ${o()}/>` +
+      `<path d="M50 170 l6 -4 M90 150 l6 -4 M130 160 l6 -4 M150 186 l6 -4 M70 190 l6 -4" ${o(2)} stroke="#78350f"/>` +
+      `<path d="M84 120 Q84 96 100 94 Q116 96 116 120 Z" fill="#b91c1c" ${o()}/>` +
+      `<path d="M124 120 L126 70" ${o(4)} stroke="#78350f"/><path d="M124 120 L126 70" fill="none" ${o(1.5)}/>` +
+      `<path d="M86 104 Q70 92 60 98" fill="none" ${o(6)} stroke="#d6a77a"/><path d="M60 98 L50 94" ${o(4)} stroke="#d6a77a"/><path d="M86 104 Q70 92 60 98 L50 94" fill="none" ${o(1.5)}/>` +
+      `<ellipse cx="100" cy="76" rx="18" ry="19" fill="#d6a77a" ${o()}/>` +
+      `<path d="M86 82 Q88 116 100 120 Q112 116 114 82 Q108 90 100 90 Q92 90 86 82 Z" fill="#f5f5f4" ${o(2)}/>` +
+      `<path d="M86 66 L96 70 M114 66 L104 70" ${o(3)} stroke="#f5f5f4"/>` + eyes(93, 107, 74, 3.5, '#F9423A')},
+  };
+  return art;
+})();
+function bossArt(cls = 'boss-art') {
+  const a = G.boss && BOSS_ART[G.boss.creature];
+  return a ? `<div class="${cls}"><svg viewBox="0 0 200 200" role="img" aria-label="${esc(a.name)}">${a.svg}</svg></div>` : '';
+}
+
 // ---------- boss battle ----------
 const boss = {hp: 0, max: 0};
 function bossHeader(mood = '') {
   const pct = boss.max ? 100 * boss.hp / boss.max : 100;
-  const img = G.boss.image && G.boss.image.url
+  const img = BOSS_ART[G.boss.creature] ? bossArt('boss-mini') : G.boss.image && G.boss.image.url
     ? `<img src="${esc(G.boss.image.url)}" alt="${esc(G.boss.name)}">` : '<div class="boss-blank"></div>';
   return `<div class="boss-header ${mood}">
     <div class="boss-face">${img}</div>
@@ -1238,7 +1325,8 @@ function showBossIntro() {
   document.body.classList.add('boss-mode');
   screen(`
     <div class="level-tag danger">Final boss</div>
-    ${photo(G.boss.image, 'boss-photo')}
+    ${bossArt() || photo(G.boss.image, 'boss-photo')}
+    ${BOSS_ART[G.boss.creature] ? `<div class="boss-kind">A creature from Philippine folklore: the ${esc(BOSS_ART[G.boss.creature].name)}</div>` : ''}
     <h2 class="boss-name">${esc(G.boss.name)}</h2>
     <div class="story taunt">"${esc(G.boss.taunt)}"</div>
     <p>Use everything you learned. Every correct answer hits the boss, and boss questions pay <b>double points</b>. Miss one and it comes back for a rematch!</p>

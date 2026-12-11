@@ -17,6 +17,8 @@ Philippines where the student is the hero and a guide character teaches them one
   chapter's lessons and retakes the quiz; the teacher decides whether passing is needed to unlock the next
   chapter. A **final quiz** (10, 15 or 20 questions) covers the whole lesson before the boss battle.
   Only questions are timed: 30 seconds to 6 minutes each, by difficulty.
+- **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,
+  Tikbalang, Kapre, Bakunawa, Sigbin, Nuno sa Punso), drawn in the game and written to be spooky but kid-friendly.
 - **Hero profiles**: students and teachers pick a game character (Arnis Warrior, Fisher Hero, Datu Chief and
   more) shown on leaderboards and the dashboard. Rare, Epic and Legendary heroes unlock as students level up.
 - **Full screen while playing**: the game fills the screen when a student begins, so nothing distracts them.

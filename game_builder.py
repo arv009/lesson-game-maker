@@ -88,7 +88,11 @@ class Pair(Strict):
     definition: str
 
 
+FOLKLORE = ["aswang", "manananggal", "tikbalang", "kapre", "bakunawa", "sigbin", "nuno"]
+
+
 class Boss(Strict):
+    creature: str = ""  # one of FOLKLORE; the game draws it
     name: str
     taunt: str
     image_query: str
@@ -332,8 +336,18 @@ Other rules:
   so a student who missed it learns the method.
 - matching_round: 5-6 pairs that match a term, formula or expression to its meaning or value
   (e.g. "\( \frac{2}{4} \)" with "\( \frac{1}{2} \)", "Perimeter" with "distance around a shape").
-- boss: the villain, faced at the climax. 4-5 mixed-review challenges (multiple_choice, true_false,
-  fill_blank or number). defeat_text tells how the hero wins.
+- boss: the villain, faced at the climax, is a creature from Philippine folklore. Set creature to
+  exactly one of: aswang, manananggal, tikbalang, kapre, bakunawa, sigbin, nuno (nuno sa punso).
+  Pick the one that fits the setting: tikbalang or kapre for forests, mountains and farms; bakunawa
+  for the sea, rivers or the moon; nuno for fields, yards and anthills; aswang, manananggal or sigbin
+  for night scenes in a barangay. Give it a name with the creature in it (e.g. "Tikbalang ng Bundok
+  Apo", "Ang Kapre sa Balete") and a role tied to the math (e.g. the tikbalang mixes up the paths so
+  travellers get lost unless they measure right). Keep it spooky but friendly for children:
+  mischievous and tricky, never gory, never hurting anyone; it can be defeated, tamed or made a friend
+  by solving the math. Use what the folklore really says (the tikbalang leads travellers astray, the
+  nuno warns "tabi tabi po", the bakunawa tries to swallow the moon) in simple words.
+  4-5 mixed-review challenges (multiple_choice, true_false, fill_blank or number). defeat_text tells
+  how the hero wins.
 - story_ending: 2-4 sentences that wrap up the story. key_takeaways: 3-5 big ideas, with formulas.
 - reflection_questions: 2-3 open questions about where this math is used in real life.
 - teacher_notes: how to run the game in the chosen play mode (it is self-paced: students move at their own speed and only questions are timed), and what to discuss after.
@@ -344,8 +358,8 @@ Other rules:
 - Never use emoji anywhere.
 - image_query fields are short searches (2-4 plain words) for a REAL photograph on Wikipedia that
   fits the story's Philippine setting or the math (e.g. "Banaue Rice Terraces", "jeepney Manila",
-  "sari-sari store", "Chocolate Hills Bohol", "bibingka", "Mayon Volcano"). The boss image_query is a
-  real thing that fits the villain (e.g. "typhoon satellite", "storm clouds")."""
+  "sari-sari store", "Chocolate Hills Bohol", "bibingka", "Mayon Volcano"). The boss image_query is the
+  creature's place in the story (e.g. "balete tree", "Mount Apo", "moon over sea")."""
 
 
 def _extract_json(text: str) -> str:
@@ -358,6 +372,10 @@ def _extract_json(text: str) -> str:
 
 def _validate_game(text: str) -> dict:
     game = Game.model_validate_json(_extract_json(text)).model_dump()
+    c = (game["boss"].get("creature") or "").strip().lower().replace(" sa punso", "").replace("-", "")
+    if c not in FOLKLORE:  # unknown or missing: guess from the name, else a steady default
+        c = next((f for f in FOLKLORE if f in game["boss"]["name"].lower()), FOLKLORE[len(game["title"]) % len(FOLKLORE)])
+    game["boss"]["creature"] = c
     for ch in game["chapters"]:  # cheap checks the schema itself cannot express
         for b in ch["beats"]:
             if b["kind"] == "question" and b["time_limit"]:

@@ -324,3 +324,13 @@ fieldset.styles .opt { font-weight: 400; }
 .fs-toggle.on { background: #F9423A; border-color: #F9423A; }
 .fs-note { text-align: center; font-size: .85rem; margin-top: .6em; }
 html.focus-mode { background: #0b1f4d; }
+
+/* v8: folklore bosses */
+.boss-art { width: min(300px, 80%); margin: 1em auto .4em; border-radius: 18px; overflow: hidden; border: 4px solid #b91c1c; box-shadow: 0 0 30px rgba(249,66,58,.45); animation: bossFloat 3s ease-in-out infinite; }
+.boss-art svg { display: block; width: 100%; height: auto; }
+.boss-mini { width: 64px; height: 64px; border-radius: 50%; overflow: hidden; border: 3px solid #F9423A; flex-shrink: 0; }
+.boss-mini svg { width: 100%; height: 100%; display: block; }
+.boss-header.hit .boss-mini { animation: shake .4s; filter: brightness(1.8) saturate(0); }
+.boss-kind { font-size: .85rem; font-weight: 700; color: #b91c1c; letter-spacing: .03em; }
+@keyframes bossFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .boss-art { animation: none; } }

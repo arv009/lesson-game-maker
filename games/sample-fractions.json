@@ -2,7 +2,7 @@
   "title": "Fraction Fiesta in Bohol",
   "tagline": "Fix the bridge, race the rice paddies, and save the fiesta with fractions!",
   "image_query": "Chocolate Hills Bohol",
-  "story_intro": "Barangay San Isidro in Bohol is getting ready for its yearly fiesta. But Typhoon Gulo, a trickster storm, wants to ruin it. It broke the bridge and is sending a hailstorm. Only someone who knows fractions can save the fiesta. That someone is you!",
+  "story_intro": "Barangay San Isidro in Bohol is getting ready for its yearly fiesta. But the Tikbalang of the Chocolate Hills, a tricky creature that is half horse and half man, wants to ruin it. It broke the bamboo bridge and stirred up a hailstorm. Only someone who knows fractions can save the fiesta. That someone is you!",
   "guide": {
     "name": "Lola Nena",
     "role": "owner of the sari-sari store by the plaza",
@@ -483,7 +483,7 @@
           "line_step": 0,
           "kind": "story",
           "speaker": "Narrator",
-          "text": "Oh no! Typhoon Gulo, a trickster storm, is throwing giant hailstones at the fiesta. The barangay's old water cannon can break them, but only if you aim with the right answers."
+          "text": "Oh no! The Tikbalang is stirring up giant hailstones over the fiesta. The barangay's old water cannon can break them, but only if you aim with the right answers."
         },
         {
           "key_term": "Least common denominator",
@@ -714,9 +714,10 @@
     }
   ],
   "boss": {
-    "name": "Typhoon Gulo",
-    "taunt": "Hoo hoo! I mix up every fraction in the barangay. No fiesta this year, unless you can answer my questions!",
-    "image_query": "typhoon satellite",
+    "creature": "tikbalang",
+    "name": "Ang Tikbalang ng Chocolate Hills",
+    "taunt": "Heee-hee-hee! I twist every path and mix up every fraction in Bohol. Answer my riddles, or you will walk in circles forever!",
+    "image_query": "Chocolate Hills Bohol",
     "challenges": [
       {
         "type": "number",
@@ -767,15 +768,15 @@
         "explanation": "The denominator is the bottom number. It tells how many equal parts the whole is split into."
       }
     ],
-    "defeat_text": "With your last answer, Typhoon Gulo spins weaker and weaker until it is just a soft breeze. The sun comes out over the plaza.",
+    "defeat_text": "With your last answer, the Tikbalang stops laughing. \"You cannot be tricked!\" it neighs. It bows, makes the paths straight again and gallops back into the hills. It promises to visit the fiesta, as a friend this time.",
     "image": {
-      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Fung-wong_2025-11-09_0600Z.jpg/1280px-Fung-wong_2025-11-09_0600Z.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-      "alt": "Typhoon Fung-wong (2025)",
-      "credit": "AHI imagery from JMA's Himawari 8 Satellite / CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Fung-wong_2025-11-09_0600Z.jpg"
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/98/Vinalesvalley1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "alt": "Mogote",
+      "credit": "Own work (but not mine) / Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Vinalesvalley1.jpg"
     }
   },
-  "story_ending": "The bridge is fixed, the hail is gone, and the fiesta begins with music and food. Lola Nena hands you a warm bibingka. You saved San Isidro with fractions, she smiles. Salamat, hero!",
+  "story_ending": "The bridge is fixed, the hail is gone, the paths are straight again, and the fiesta begins with music and food. Lola Nena hands you a warm bibingka. You saved San Isidro with fractions, she smiles. Salamat, hero!",
   "key_takeaways": [
     "A fraction \\( \\frac{a}{b} \\) means \\( a \\) parts out of \\( b \\) equal parts.",
     "Equivalent fractions name the same amount: \\( \\frac{1}{2} \\) \\( = \\) \\( \\frac{2}{4} \\) \\( = \\) \\( \\frac{4}{8} \\).",
