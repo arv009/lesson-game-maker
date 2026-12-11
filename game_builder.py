@@ -37,6 +37,7 @@ class Challenge(Strict):
     answer: str  # must exactly match one of the choices (or the word/phrase for fill_blank)
     hint: str
     explanation: str
+    time_limit: int = 0  # seconds to answer, 30-360 by difficulty
 
 
 class Beat(Strict):
@@ -62,6 +63,7 @@ class Beat(Strict):
     line_min: float  # number_line only: left end of the line (else 0)
     line_max: float  # number_line only: right end (else 0)
     line_step: float  # number_line only: distance between tick marks; the answer is on a tick (else 0)
+    time_limit: int = 0  # question only: seconds to answer, 30-360 by difficulty (else 0)
 
 
 class Chapter(Strict):
@@ -151,7 +153,6 @@ def describe_request(info: dict) -> str:
         ("num_levels", "Number of chapters"),
         ("questions_per_level", "Question beats per chapter"),
         ("play_mode", "Play mode"),
-        ("duration", "Class time available (minutes)"),
         ("language", "Language of the game"),
     ]
     lines = []
@@ -302,6 +303,12 @@ Other rules:
   and check the answer before writing it.
 - Write for the stated grade level: short sentences, familiar words, warm and exciting tone.
   Each beat's text is 1-4 sentences. Use the guide's name as speaker on lesson beats.
+- time_limit (every question beat and every boss challenge): seconds the student gets to answer,
+  from 30 to 360, matched to how hard the question is for THESE students (more time when many are
+  behind). Count reading, thinking and working on paper:
+  30-45 for a quick true/false or one-fact recall; 60-90 for a one-step calculation or a number line;
+  120-180 for a two-step problem or a short word problem; 240-360 for a long multi-step word problem.
+  Self-paced: there is no clock on story or lesson beats, only on questions.
 - Unused fields: question_type "none", "" for strings, [] for lists, 0 for line_min, line_max, line_step.
   Story beats leave key_term, formula, example, steps and simpler empty. Question beats leave them empty too.
 - Hints nudge without giving the answer. explanation shows how to solve it in 1-3 short steps,
@@ -312,7 +319,7 @@ Other rules:
   fill_blank or number). defeat_text tells how the hero wins.
 - story_ending: 2-4 sentences that wrap up the story. key_takeaways: 3-5 big ideas, with formulas.
 - reflection_questions: 2-3 open questions about where this math is used in real life.
-- teacher_notes: how to run the game in the class time and play mode, and what to discuss after.
+- teacher_notes: how to run the game in the chosen play mode (it is self-paced: students move at their own speed and only questions are timed), and what to discuss after.
 - subject is "Mathematics".
 - Write all student-facing text in the requested language. If it is "English with Filipino
   support", write in simple English and add short Filipino explanations in parentheses for hard
@@ -336,9 +343,13 @@ def _validate_game(text: str) -> dict:
     game = Game.model_validate_json(_extract_json(text)).model_dump()
     for ch in game["chapters"]:  # cheap checks the schema itself cannot express
         for b in ch["beats"]:
+            if b["kind"] == "question" and b["time_limit"]:
+                b["time_limit"] = max(30, min(360, int(b["time_limit"])))
             if b["question_type"] in ("multiple_choice", "true_false") and b["answer"] not in b["choices"]:
                 raise ValueError(f'Question "{b["question"][:60]}": the answer must be copied exactly from its choices.')
     for c in game["boss"]["challenges"]:
+        if c["time_limit"]:
+            c["time_limit"] = max(30, min(360, int(c["time_limit"])))
         if c["type"] in ("multiple_choice", "true_false") and c["answer"] not in c["choices"]:
             raise ValueError(f'Boss question "{c["question"][:60]}": the answer must be copied exactly from its choices.')
     return game

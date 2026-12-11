@@ -49,9 +49,16 @@ window.addEventListener('message', function (event) {
   window.LOCAL_SCORES = true;
   window.PLAYER_NAME = a.player || '';
   window.LEADERBOARD = a.leaderboard || null;
-  if (a.report) window.REPORT_SCORE = function (result) {
-    toStreamlit('streamlit:setComponentValue', {value: result, dataType: 'json'});
-  };
+  if (a.report) {
+    window.REPORT_SCORE = function (result) {
+      toStreamlit('streamlit:setComponentValue', {value: result, dataType: 'json'});
+    };
+    // Save after each chapter to the student's account, so they can continue later on any device.
+    window.RESUME = a.resume || null;
+    window.SAVE_PROGRESS = function (data) {
+      toStreamlit('streamlit:setComponentValue', {value: {type: 'progress', data: data, at: Date.now()}, dataType: 'json'});
+    };
+  }
   const code = document.createElement('script');
   code.textContent = a.js;
   document.body.appendChild(code);

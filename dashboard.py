@@ -6,6 +6,7 @@ All numbers come from db.teacher_roster / teacher_attempts / teacher_answers.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from datetime import datetime
 
@@ -31,14 +32,15 @@ def load(teacher_id: str, game_id: str | None = None) -> dict[str, pd.DataFrame]
                            columns=["run_id", "game_id", "title", "student_id", "name", "chapter", "boss", "retry",
                                     "skill", "question", "answer", "qtype", "mode", "first_try", "correct", "tries",
                                     "hint", "secs", "wrong", "created"])
+    progress = pd.DataFrame(db.teacher_progress(teacher_id), columns=["student_id", "game_id", "data", "updated"])
     if game_id:
-        roster, attempts, answers = (d[d.game_id == game_id] for d in (roster, attempts, answers))
+        roster, attempts, answers, progress = (d[d.game_id == game_id] for d in (roster, attempts, answers, progress))
     for d in (attempts, answers):
         d["when"] = pd.to_datetime(d["created"], unit="s", utc=True).dt.tz_convert("Asia/Manila")
     answers = answers[answers.retry == 0]  # boss rematches repeat a question already counted
     answers.loc[answers.boss == 1, "skill"] = answers.loc[answers.boss == 1, "skill"].replace("", "Boss battle")
     answers.loc[answers.skill == "", "skill"] = "Other"
-    return {"roster": roster, "attempts": attempts, "answers": answers}
+    return {"roster": roster, "attempts": attempts, "answers": answers, "progress": progress}
 
 
 def pct(s: pd.Series) -> float:
@@ -77,6 +79,15 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
         if len(by_skill) and by_skill["mean"].min() < 0.75:
             weak = by_skill["mean"].idxmin()
         best = a.groupby("game_id").score.max().sum() if len(a) else 0
+        now_on = []
+        for _, pr in d["progress"][d["progress"].student_id == sid].iterrows():
+            try:
+                info = json.loads(pr["data"])
+                title = roster[roster.game_id == pr["game_id"]].title.iloc[0]
+                done = info.get("chapter", 0) >= info.get("chapters", 99)
+                now_on.append(f"{title}: " + ("review and boss" if done else f"chapter {info['chapter'] + 1} of {info['chapters']}"))
+            except (ValueError, KeyError, IndexError):
+                pass
         rows.append({
             "Student": p["name"],
             "Status": status_of(mastery, len(a) > 0 or len(ans) > 0),
@@ -88,11 +99,12 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Hints used": int(a.hints.sum()) if len(a) else 0,
             "Change": trend,
             "Weakest skill": weak,
+            "Now on": "; ".join(now_on),
             "Last played": a["when"].iloc[-1].strftime("%b %d, %I:%M %p") if len(a) else "",
             "_id": sid,
         })
     out = pd.DataFrame(rows, columns=["Student", "Status", "First-try %", "Games joined", "Games finished", "Plays",
-                                      "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Last played", "_id"])
+                                      "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Now on", "Last played", "_id"])
     order = {"Needs help": 0, "Not started": 1, "Playing": 2, "On track": 3, "Doing great": 4}
     return out.sort_values(["Status", "First-try %"], key=lambda c: c.map(order) if c.name == "Status" else c,
                            na_position="last").reset_index(drop=True)

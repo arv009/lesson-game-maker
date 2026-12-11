@@ -126,12 +126,12 @@ def game_board_for_player(game_id: str) -> list[dict]:
             for r in db.game_leaderboard(game_id, 10)]
 
 
-def play(game: dict, player: str, report: bool, key: str):
-    """Shows a playable game. Returns the finished run's result (or None)."""
+def play(game: dict, player: str, report: bool, key: str, resume: dict | None = None):
+    """Shows a playable game. Returns what the game last sent: a chapter save or the finished run."""
     return game_component(
         game=json.dumps(game["data"], ensure_ascii=False), game_id=game["id"], title=game["title"],
         css=(BASE / "static" / "style.css").read_text(), js=(BASE / "static" / "game.js").read_text(),
-        player=player, leaderboard=game_board_for_player(game["id"]), report=report, height=1050,
+        player=player, leaderboard=game_board_for_player(game["id"]), report=report, resume=resume, height=1050,
         key=key, default=None)
 
 
@@ -382,10 +382,11 @@ if user["role"] == "teacher":
                 help="Story quest: story questions, typed answers and number lines. Platform run: run and jump "
                      "into the block with the right answer. Meteor blaster: zap the meteor with the right answer.")
             theme = st.selectbox("Story setting (all stories happen in the Philippines)", THEMES)
-            c1, c2, c3 = st.columns(3)
+            c1, c2 = st.columns(2)
             num_levels = c1.number_input("Number of chapters", 2, 6, 3)
             questions_per_level = c2.number_input("Questions per chapter", 2, 6, 3)
-            duration = c3.number_input("Class time (minutes)", 10, 120, 30)
+            st.caption("Games are self-paced: students read and learn at their own speed. Only questions are "
+                       "timed, from 30 seconds to 6 minutes depending on how hard each question is.")
             do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
             submitted = st.form_submit_button("Make my game", type="primary", width="stretch")
 
@@ -402,7 +403,7 @@ if user["role"] == "teacher":
                             play_mode=play_mode, num_teams=int(num_teams),
                             theme="A place in the Philippines that fits the lesson" if theme.startswith("Let the AI") else theme,
                             num_levels=int(num_levels), questions_per_level=int(questions_per_level),
-                            duration=int(duration), do_research=do_research)
+                            do_research=do_research)
                 try:
                     game = build_with_progress(info)
                 except anthropic.AuthenticationError:
@@ -533,8 +534,12 @@ else:
         if not g["is_open"]:
             st.warning("Your teacher has closed this game for now.")
         else:
-            result = play(g, user["name"], report=True, key=f"play-{gid}")
-            if result and db.record_attempt(gid, me, result):
+            st.caption("Your progress is saved after every chapter. You can stop and continue later, even on another device.")
+            result = play(g, user["name"], report=True, key=f"play-{gid}", resume=db.get_progress(gid, me))
+            if isinstance(result, dict) and result.get("type") == "progress":
+                db.save_progress(gid, me, result.get("data"))
+            elif isinstance(result, dict) and result.get("run") and db.record_attempt(gid, me, result):
+                db.save_progress(gid, me, None)
                 st.toast(f"Score saved: {int(result.get('score', 0)):,} points!")
             board = db.game_leaderboard(gid)
             st.subheader("Leaderboard")

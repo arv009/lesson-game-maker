@@ -69,6 +69,9 @@ def _create_tables() -> None:
             first_try INTEGER NOT NULL, correct INTEGER NOT NULL, tries INTEGER NOT NULL, hint INTEGER NOT NULL,
             secs INTEGER NOT NULL, wrong TEXT NOT NULL, created BIGINT NOT NULL)"""))
         c.execute(text("CREATE INDEX IF NOT EXISTS answers_game ON answers (game_id)"))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
+            student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
+            PRIMARY KEY (student_id, game_id))"""))
 
 
 def _rows(sql: str, **params) -> list[dict]:
@@ -157,7 +160,7 @@ def set_open(game_id: str, is_open: bool) -> None:
 
 
 def delete_game(game_id: str) -> None:
-    for table, col in (("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
+    for table, col in (("progress", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
@@ -220,6 +223,28 @@ def _save_answers(run_id: str, game_id: str, student_id: str, answers) -> None:
                            "question, answer, qtype, mode, first_try, correct, tries, hint, secs, wrong, created) "
                            "VALUES (:id, :run, :g, :s, :ch, :boss, :retry, :skill, :q, :ans, :qt, :mode, :ft, "
                            ":ok, :tries, :hint, :secs, :wrong, :t)"), rows)
+
+
+# ------------------------------------------------------------------ save and continue
+def save_progress(game_id: str, student_id: str, data: dict | None) -> None:
+    """Where a student stopped in a game (after a chapter). None clears it."""
+    _run("DELETE FROM progress WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
+    if data:
+        raw = json.dumps(data, ensure_ascii=False)
+        if len(raw) < 400_000:
+            _run("INSERT INTO progress (student_id, game_id, data, updated) VALUES (:s, :g, :d, :t)",
+                 s=student_id, g=game_id, d=raw, t=int(time.time()))
+
+
+def get_progress(game_id: str, student_id: str) -> dict | None:
+    rows = _rows("SELECT data FROM progress WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
+    return json.loads(rows[0]["data"]) if rows else None
+
+
+def teacher_progress(teacher_id: str) -> list[dict]:
+    """Unfinished games: which chapter each student has reached."""
+    return _rows("""SELECT p.student_id, p.game_id, p.data, p.updated FROM progress p
+            JOIN games g ON g.id = p.game_id WHERE g.teacher_id = :t""", t=teacher_id)
 
 
 # ------------------------------------------------------------------ teacher dashboard data

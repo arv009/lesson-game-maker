@@ -4,8 +4,11 @@ const GAME_ID = window.GAME_ID || location.pathname.split('/').pop();
 const LOCAL_SCORES = !!window.LOCAL_SCORES; // Streamlit: keep the Hall of Fame in this browser
 const stage = document.getElementById('stage');
 const TEAM_MODE = !window.PLAYER_NAME && (G.play_mode || '').startsWith('Teams'); // logged-in students always play solo
-const RUN_ID = Math.random().toString(36).slice(2) + Date.now().toString(36); // one play-through
-const QUESTION_TIME = 30; // seconds; answering faster earns a speed bonus
+let RUN_ID = Math.random().toString(36).slice(2) + Date.now().toString(36); // one play-through
+// Self-paced: story, lessons and review have no clock. Each question has its own time limit
+// (30 to 360 seconds, set by difficulty). Running out of time counts as a first miss: the guide
+// re-teaches and the student tries again with no clock.
+const MIN_TIME = 30, MAX_TIME = 360;
 
 const state = {
   teams: [], turn: 0, streak: 0, bestStreak: 0,
@@ -229,6 +232,7 @@ function advance() {
 }
 function screen(html, cls = '') {
   if (typeof stopActiveGame === 'function') stopActiveGame();
+  clearInterval(clockId);
   stage.innerHTML = `<div class="panel pop ${cls}">${html}
 </div>`;
   (stage.querySelector('.replay') || {}).onclick = () => Narrator.on && Narrator.say(lastLine.text, lastLine.opts);
@@ -267,6 +271,34 @@ const GAME_TYPES = {
 const GUIDE = G.guide || {name: 'Your guide', role: 'a friendly teacher', greeting: ''};
 const journal = []; // key terms the hero has learned
 
+// ---------- save and continue (after each chapter) ----------
+// In the class app the save goes to the student's account (window.SAVE_PROGRESS / window.RESUME);
+// elsewhere (offline file, local version) it is kept on this device.
+const SAVE_KEY = `mathlaro:${window.GAME_ID || G.title}:${window.PLAYER_NAME || ''}`;
+function snapshot(nextChapter) {
+  return {v: 1, chapter: nextChapter, chapters: CHAPTERS.length, run: RUN_ID, saved: Date.now(),
+    teams: state.teams, streak: state.streak, bestStreak: state.bestStreak, correct: state.correct,
+    answered: state.answered, hintsUsed: state.hintsUsed, levelPerfect: state.levelPerfect, step: state.step,
+    log: state.log, journal: [...journal]};
+}
+function saveProgress(data) {
+  if (window.SAVE_PROGRESS) return window.SAVE_PROGRESS(data);
+  try { data ? localStorage.setItem(SAVE_KEY, JSON.stringify(data)) : localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ }
+}
+function loadProgress() {
+  let d = window.SAVE_PROGRESS ? window.RESUME : null;
+  if (!window.SAVE_PROGRESS) { try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { d = null; } }
+  return d && d.v === 1 && d.chapters === CHAPTERS.length && d.chapter > 0 && d.chapter <= CHAPTERS.length ? d : null;
+}
+function restore(d) {
+  RUN_ID = d.run || RUN_ID;
+  Object.assign(state, {teams: d.teams, streak: d.streak || 0, bestStreak: d.bestStreak || 0, correct: d.correct || 0,
+    answered: d.answered || 0, hintsUsed: d.hintsUsed || 0, levelPerfect: d.levelPerfect || [], step: d.step || 0,
+    log: d.log || []});
+  journal.splice(0, journal.length, ...(d.journal || []));
+  renderScores();
+}
+
 const voiceFor = speaker => speaker === GUIDE.name ? {pitch: 1.12, rate: 0.98} : {pitch: 1.0, rate: 0.94};
 function avatar(speaker) {
   const isGuide = speaker === GUIDE.name;
@@ -277,11 +309,12 @@ function avatar(speaker) {
 function toQuestion(b) {
   return {type: b.question_type || b.type, question: b.question, choices: b.choices || [], answer: b.answer,
     hint: b.hint, explanation: b.explanation, success_text: b.success_text || '', setup: b.text, speaker: b.speaker,
-    line_min: b.line_min, line_max: b.line_max, line_step: b.line_step};
+    line_min: b.line_min, line_max: b.line_max, line_step: b.line_step, time_limit: b.time_limit};
 }
 
 // ---------- flow ----------
 function start() {
+  const saved = loadProgress();
   const beats = CHAPTERS.reduce((n, c) => n + c.beats.length, 0);
   state.totalSteps = beats + CHAPTERS.length + 1 + G.boss.challenges.length;
   const teamInputs = TEAM_MODE
@@ -298,14 +331,23 @@ function start() {
       <ul>${G.learning_objectives.map(o => `<li>${esc(o)}</li>`).join('')}</ul></div>
     <div class="rules"><span>${ICON.star} Learn, then prove it</span><span>${ICON.bolt} Fast answers earn bonus points</span>
       <span>${ICON.flame} Streak combos</span><span>${ICON.check} Missed it? Your guide re-teaches and you try again</span></div>
-    ${teamInputs}
+    ${saved ? `<div class="resume-box"><h3>Welcome back${saved.teams?.[0] && !TEAM_MODE ? ', ' + esc(saved.teams[0].name) : ''}!</h3>
+      <p>You finished Chapter ${saved.chapter} of ${CHAPTERS.length}${saved.teams?.[0] ? ` with <b>${saved.teams[0].score}</b> points` : ''}.
+      Your progress is saved.</p>
+      <button class="btn primary big" id="resume">${saved.chapter < CHAPTERS.length ? `Continue from Chapter ${saved.chapter + 1}` : 'Continue to the field journal'}</button>
+      <button class="btn ghost small" id="restart">Start over from the beginning</button></div>` : teamInputs}
     <div id="hof-preview"></div>
-    <button class="btn primary big" id="go">Begin the story</button>`, 'title-screen');
+    ${saved ? '' : '<button class="btn primary big" id="go">Begin the story</button>'}`, 'title-screen');
   loadHallOfFame().then(list => {
     if (list.length) document.getElementById('hof-preview').innerHTML =
       `<p class="muted">Score to beat: <b>${list[0].score}</b> by ${esc(list[0].name)}</p>`;
   });
   lastLine = {text: `${G.title}. ${G.story_intro} ${G.guide ? GUIDE.name + ' says: ' + GUIDE.greeting : ''}`, opts: {}};
+  if (saved) {
+    document.getElementById('resume').onclick = () => { sfx.click(); restore(saved); showChapter(saved.chapter); };
+    document.getElementById('restart').onclick = () => { saveProgress(null); start(); };
+    return;
+  }
   document.getElementById('go').onclick = () => {
     state.teams = [...document.querySelectorAll('.team-name')].map((i, n) =>
       ({name: i.value.trim() || (TEAM_MODE ? `Team ${n + 1}` : 'Hero'), score: 0}));
@@ -384,21 +426,59 @@ function chapterComplete(ci) {
   const C = CHAPTERS[ci];
   const perfect = state.levelPerfect[ci];
   if (perfect) { sfx.win(); state.teams.forEach((_, i) => addPoints(i, 200, 'Perfect chapter')); }
+  saveProgress(snapshot(ci + 1));
   screen(`
     <div class="medal ${perfect ? 'gold' : ''}">${perfect ? ICON.star : ICON.check}</div>
     <h2>Chapter ${ci + 1} complete!</h2>
     ${perfect ? '<p class="big-line">Every answer right on the first try. Bonus 200 points!</p>' : ''}
     <div class="recap"><h3>What you learned</h3><ul>${C.recap.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+    <p class="muted saved-note">${ICON.check} Progress saved. You can stop here and continue later.</p>
     <button class="btn primary big" id="nxt">${ci + 1 < CHAPTERS.length ? 'Next chapter' : 'Open your field journal'}</button>`);
   narrate(`Chapter ${ci + 1} complete! ${perfect ? 'Perfect chapter, 200 bonus points. ' : ''}Here is what you learned. ${C.recap.join(' ')}`);
   document.getElementById('nxt').onclick = () => { Narrator.stop(); showChapter(ci + 1); };
 }
 
+// ---------- question clock ----------
+function timeFor(q) {
+  const set = Number(q.time_limit);
+  if (set >= MIN_TIME && set <= MAX_TIME) return Math.round(set);
+  // Older games have no time_limit: estimate from the kind of question and how much there is to read.
+  const base = {true_false: 30, multiple_choice: 45, number_line: 60, fill_blank: 60, number: 90}[q.type] || 60;
+  const words = String((q.setup || '') + ' ' + q.question).replace(/\\\(.*?\\\)/g, ' x ').split(/\s+/).filter(Boolean).length;
+  const steps = (String(q.question).match(/\\frac|[+\-×÷*/=]/g) || []).length;
+  const est = base + Math.max(0, words - 15) * 2 + steps * 8;
+  return Math.max(MIN_TIME, Math.min(MAX_TIME, Math.round(est / 15) * 15));
+}
+const clockHTML = limit => `<div class="timewrap" id="timewrap"><div class="timebar"><div id="timebar"></div></div>
+  <span class="timeleft" id="timeleft" title="Time for this question">${fmtTime(limit)}</span></div>`;
+function fmtTime(s) { s = Math.ceil(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+let clockId;
+function startClock(limit, onTimeUp) {
+  clearInterval(clockId);
+  const t0 = Date.now();
+  let lastSec = limit;
+  clockId = setInterval(() => {
+    const left = Math.max(0, limit - (Date.now() - t0) / 1000);
+    const bar = byId('timebar'), txt = byId('timeleft');
+    if (!bar) return clearInterval(clockId);
+    bar.style.width = (100 * left / limit) + '%';
+    bar.classList.toggle('low', left <= Math.max(5, limit * 0.15));
+    txt.textContent = fmtTime(left);
+    if (left <= 5 && Math.ceil(left) < lastSec) { lastSec = Math.ceil(left); if (left > 0) sfx.tick(); }
+    if (!left) { clearInterval(clockId); onTimeUp(); }
+  }, 200);
+}
+function stopClock(note) {
+  clearInterval(clockId);
+  const w = byId('timewrap');
+  if (w) { w.classList.add('stopped'); if (note) byId('timeleft').textContent = note; }
+}
+
 // ---------- one question (chapters teach and retry; the boss uses rematches) ----------
-let timerId;
 function askOne(q, opts, onDone) {
   const t0 = Date.now();
-  let hintUsed = false, tries = 0, locked = false, firstWrong = '';
+  let hintUsed = false, tries = 0, locked = false, firstWrong = '', timedOut = false;
+  const limit = timeFor(q);
   const letters = 'ABCD';
   const shown = q.type === 'true_false' ? q.choices : shuffle(q.choices);
 
@@ -418,7 +498,7 @@ function askOne(q, opts, onDone) {
       <span class="level-tag">${esc(opts.label)}${opts.boss ? `: question ${opts.num} of ${opts.of}` : ': check your understanding'}${q.retry ? ' (rematch)' : ''}</span>
       ${TEAM_MODE ? `<span class="turn-tag">${esc(team().name)}'s turn</span>` : ''}
     </div>
-    <div class="timebar"><div id="timebar"></div></div>
+    ${clockHTML(limit)}
     <h2 class="question">${esc(q.question).replace(/_{3,}/g, '<span class="blank">______</span>')}</h2>
     ${answerUI}
     <div class="q-actions"><button class="btn ghost small" id="hint">Hint (half points)</button></div>
@@ -427,16 +507,7 @@ function askOne(q, opts, onDone) {
   const spokenChoices = q.type === 'multiple_choice' ? ' ' + shown.map((c, i) => `${letters[i]}. ${c}.`).join(' ') : q.type === 'true_false' ? ' True or false?' : '';
   narrate((q.setup ? q.setup + ' ' : '') + (TEAM_MODE ? `${team().name}, this one is yours. ` : '') + q.question + spokenChoices, opts.boss ? {rate: 0.95} : {});
 
-  const bar = document.getElementById('timebar');
-  clearInterval(timerId);
-  let lastSec = QUESTION_TIME;
-  timerId = setInterval(() => {
-    const left = Math.max(0, QUESTION_TIME - (Date.now() - t0) / 1000);
-    bar.style.width = (100 * left / QUESTION_TIME) + '%';
-    bar.classList.toggle('low', left <= 5);
-    if (left <= 5 && Math.ceil(left) < lastSec) { lastSec = Math.ceil(left); if (left > 0) sfx.tick(); }
-    if (!left) clearInterval(timerId);
-  }, 100);
+  startClock(limit, () => { if (!locked && tries === 0) { timedOut = true; finish(false, ''); } });
 
   const hintBtn = document.getElementById('hint');
   function showHint() {
@@ -451,7 +522,8 @@ function askOne(q, opts, onDone) {
     tries++;
     const who = state.turn;
     const canRetry = opts.teach && !isRight && tries === 1;
-    if (!isRight && tries === 1) firstWrong = picked ?? document.getElementById('blank')?.value ?? '';
+    if (!isRight && tries === 1) firstWrong = timedOut ? '(time ran out)' : (picked ?? document.getElementById('blank')?.value ?? '');
+    stopClock(canRetry ? 'No rush now' : '');
     const fb = document.getElementById('feedback');
 
     if (canRetry) {
@@ -466,14 +538,14 @@ function askOne(q, opts, onDone) {
       document.getElementById('nlmark')?.classList.add('wrong');
       if (!hintUsed) showHint();
       fb.innerHTML = `<div class="feedback teach pop">${avatar(GUIDE.name)}
-        <p><b>Not quite, but let's figure it out together.</b> ${esc(q.explanation)}</p>
-        <p class="muted">Try again for half points.</p></div>`;
+        <p><b>${timedOut ? "Time's up! Let's figure it out together." : "Not quite, but let's figure it out together."}</b> ${esc(q.explanation)}</p>
+        <p class="muted">Try again for half points. Take your time: there is no clock now.</p></div>`;
       narrate(`Not quite, but let's figure it out together. ${q.explanation} Try again.`, voiceFor(GUIDE.name));
       return;
     }
 
     locked = true;
-    clearInterval(timerId);
+    stopClock();
     const secs = (Date.now() - t0) / 1000;
     logAnswer(q, opts, isRight, tries, secs, hintUsed, firstWrong, 'quest');
     state.answered++;
@@ -482,7 +554,7 @@ function askOne(q, opts, onDone) {
       state.correct++;
       if (tries === 1) {
         state.streak++; state.bestStreak = Math.max(state.bestStreak, state.streak);
-        const speed = Math.max(0, Math.round(50 * (1 - secs / QUESTION_TIME)));
+        const speed = Math.max(0, Math.round(50 * (1 - secs / limit)));
         gained = 100 + speed + Math.min(100, 25 * (state.streak - 1));
         if (hintUsed) gained = Math.round(gained / 2);
         if (opts.boss) gained *= 2;
@@ -519,7 +591,7 @@ function askOne(q, opts, onDone) {
     const story = isRight && q.success_text ? `<p class="story-next">${esc(q.success_text)}</p>` : '';
     fb.innerHTML = `
       <div class="feedback ${isRight ? 'good' : 'bad'} pop">
-        <h3>${isRight ? `${tries === 1 ? 'Correct!' : 'You got it!'} +${gained} points` : `The answer is: <b>${esc(q.answer)}</b>`}</h3>
+        <h3>${isRight ? `${tries === 1 ? 'Correct!' : 'You got it!'} +${gained} points` : `${timedOut && tries === 1 ? "Time's up! " : ''}The answer is: <b>${esc(q.answer)}</b>`}</h3>
         <p>${esc(q.explanation)}</p>
         ${story}
         ${!isRight && opts.boss && !q.retry ? '<p class="muted">This question will come back for a rematch.</p>' : ''}
@@ -626,10 +698,10 @@ function award(isRight, tries, secs, limit, hintUsed, levelIndex) {
   renderScores();
   return gained;
 }
-function teachHTML(q) {
+function teachHTML(q, timeUp) {
   return `<div class="feedback teach pop">${avatar(GUIDE.name)}
-    <p><b>Not quite, but let's figure it out together.</b> ${esc(q.explanation)}</p>
-    <p class="muted">Try again for half points.</p></div>`;
+    <p><b>${timeUp ? "Time's up! Let's figure it out together." : "Not quite, but let's figure it out together."}</b> ${esc(q.explanation)}</p>
+    <p class="muted">Try again for half points. Take your time: there is no clock now.</p></div>`;
 }
 function resultHTML(q, isRight, gained, tries) {
   return `<div class="feedback ${isRight ? 'good' : 'bad'} pop">
@@ -643,6 +715,7 @@ function arcadeTop(q, opts, kind, how) {
     ${q.setup ? `${avatar(q.speaker || 'Narrator')}<div class="storybook small"><p>${esc(q.setup)}</p></div>` : ''}
     <div class="q-top"><span class="level-tag">${esc(opts.label)}: ${kind}</span>
       ${TEAM_MODE ? `<span class="turn-tag">${esc(team().name)}'s turn</span>` : ''}</div>
+    ${clockHTML(timeFor(q))}
     <h2 class="question">${esc(q.question)}</h2>
     <p class="muted how">${how}</p>`;
 }
@@ -717,16 +790,17 @@ function platformQuestion(q, opts, onDone) {
     if (!isRight && tries === 1) opts.firstWrong = b.c;
     const fb = byId('feedback');
     if (!isRight && tries === 1) {
+      stopClock('No rush now');
       b.state = 'wrong'; firstMiss(opts.levelIndex);
       if (!hintUsed && byId('hint')) byId('hint').click();
       fb.innerHTML = teachHTML(q);
       return;
     }
-    locked = true;
+    locked = true; stopClock();
     b.state = isRight ? 'right' : 'wrong';
     if (!isRight) blocks.forEach(o => { if (o.c === q.answer) o.state = 'reveal'; });
     logAnswer(q, opts, isRight, tries, (Date.now() - t0) / 1000, hintUsed, opts.firstWrong, 'platform');
-    const gained = award(isRight, tries, (Date.now() - t0) / 1000, 90, hintUsed, opts.levelIndex);
+    const gained = award(isRight, tries, (Date.now() - t0) / 1000, timeFor(q), hintUsed, opts.levelIndex);
     if (coinsGot) setTimeout(() => addPoints(state.turn, coinsGot * 10, `${coinsGot} coins`), 700);
     byId('hint')?.remove();
     fb.innerHTML = resultHTML(q, isRight, gained, tries);
@@ -836,6 +910,14 @@ function platformQuestion(q, opts, onDone) {
     b.onpointerup = b.onpointerleave = b.onpointercancel = () => { keys[k] = false; };
   });
   arcadeHint(q, () => { hintUsed = true; });
+  startClock(timeFor(q), () => {  // time's up = first miss: re-teach, then try again with no clock
+    if (locked || tries > 0) return;
+    tries = 1; opts.firstWrong = '(time ran out)';
+    firstMiss(opts.levelIndex);
+    if (!hintUsed && byId('hint')) byId('hint').click();
+    byId('feedback').innerHTML = teachHTML(q, true);
+    stopClock('No rush now');
+  });
   cv.focus({preventScroll: true});
   raf = requestAnimationFrame(loop);
   activeGame = {stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); }};
@@ -846,7 +928,7 @@ function platformQuestion(q, opts, onDone) {
 function meteorQuestion(q, opts, onDone) {
   const choices = q.type === 'true_false' ? [...q.choices] : shuffle(q.choices);
   screen(arcadeTop(q, opts, 'meteor blaster',
-      'Click the meteor with the right answer (or press 1 to 4) before it reaches the city. Faster zaps earn more points.') + `
+      'Click the meteor with the right answer (or press 1 to 4). Faster zaps earn more points.') + `
     <div class="sky" id="sky"><div class="stars"></div><div class="city"></div><div class="cannon" id="cannon"></div>
       ${choices.map((c, i) => `<button class="meteor" data-i="${i}"><span class="mk">${i + 1}</span><span class="mv">${esc(c)}</span></button>`).join('')}
     </div>
@@ -883,15 +965,16 @@ function meteorQuestion(q, opts, onDone) {
     if (!isRight && tries === 1) opts.firstWrong = r.c;
     r.alive = false; r.el.disabled = true; r.el.classList.add(isRight ? 'boom' : 'dud');
     if (!isRight && tries === 1) {
+      stopClock('No rush now');
       firstMiss(opts.levelIndex);
       if (!hintUsed && byId('hint')) byId('hint').click();
       fb.innerHTML = teachHTML(q);
       return;
     }
-    locked = true;
+    locked = true; stopClock();
     rocks.forEach(o => { o.el.disabled = true; if (!isRight && o.c === q.answer) o.el.classList.add('reveal'); });
     logAnswer(q, opts, isRight, tries, (Date.now() - t0) / 1000, hintUsed, opts.firstWrong, 'meteor');
-    const gained = award(isRight, tries, (Date.now() - t0) / 1000, 30, hintUsed, opts.levelIndex);
+    const gained = award(isRight, tries, (Date.now() - t0) / 1000, timeFor(q), hintUsed, opts.levelIndex);
     byId('hint')?.remove();
     fb.innerHTML = resultHTML(q, isRight, gained, tries);
     const nb = byId('next');
@@ -917,6 +1000,14 @@ function meteorQuestion(q, opts, onDone) {
   const key = e => { if (e.target.tagName === 'INPUT') return; const i = '1234'.indexOf(e.key); if (i >= 0 && rocks[i]) { e.stopImmediatePropagation(); zap(rocks[i]); } };
   window.addEventListener('keydown', key, true);
   arcadeHint(q, () => { hintUsed = true; });
+  startClock(timeFor(q), () => {  // time's up = first miss: re-teach, then try again with no clock
+    if (locked || tries > 0) return;
+    tries = 1; opts.firstWrong = '(time ran out)';
+    firstMiss(opts.levelIndex);
+    if (!hintUsed && byId('hint')) byId('hint').click();
+    byId('feedback').innerHTML = teachHTML(q, true);
+    stopClock('No rush now');
+  });
   place();
   raf = requestAnimationFrame(loop);
   activeGame = {stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', key, true); }};
@@ -944,7 +1035,7 @@ function showMatching() {
   screen(`
     <div class="level-tag">Field journal</div>
     <h2>Fill in your field journal</h2>
-    <p class="muted">Before the final battle, review what you learned. Click a word, then click its meaning. 50 points per match${TEAM_MODE ? ', shared by every team' : ''}. Finish fast for a time bonus!</p>
+    <p class="muted">Before the final battle, review what you learned. Click a word, then click its meaning. 50 points per match${TEAM_MODE ? ', shared by every team' : ''}. Take your time: no mistakes earns a bonus!</p>
     <div class="match">
       <div class="col">${terms.map(t => `<button class="tile term" data-i="${t.i}">${esc(t.text)}</button>`).join('')}</div>
       <div class="col">${defs.map(d => `<button class="tile def" data-i="${d.i}">${esc(d.text)}</button>`).join('')}</div>
@@ -965,15 +1056,14 @@ function showMatching() {
       selected = null;
       if (matched === pairs.length) {
         state.matchDone = mistakes === 0;
-        const secs = Math.round((Date.now() - t0) / 1000);
-        const timeBonus = Math.max(0, 300 - secs * 5);
-        if (timeBonus) setTimeout(() => award(timeBonus, `Time bonus (${secs}s)`), 400);
+        const bonus = mistakes === 0 ? 150 : 0;  // self-paced: reward care, not speed
+        if (bonus) setTimeout(() => award(bonus, 'No mistakes!'), 400);
         advance();
         document.getElementById('match-done').innerHTML = `
-          <div class="feedback good pop"><h3>Journal complete in ${secs} seconds${mistakes ? '' : ' with no mistakes'}!</h3>
-          ${timeBonus ? `<p>Time bonus: +${timeBonus}</p>` : ''}
+          <div class="feedback good pop"><h3>Journal complete${mistakes ? '' : ' with no mistakes'}!</h3>
+          ${bonus ? `<p>No-mistakes bonus: +${bonus}</p>` : ''}
           <button class="btn primary big danger-btn" id="boss">Face the final boss</button></div>`;
-        narrate(`Journal complete in ${secs} seconds! Now get ready. The final challenge is waiting.`);
+        narrate(`Journal complete! Now get ready. The final challenge is waiting.`);
         document.getElementById('boss').onclick = showBossIntro;
       }
     } else {
@@ -1045,6 +1135,7 @@ async function saveScores(entries) {
 async function finale() {
   if (state.finished) return;
   state.finished = true;
+  if (!window.SAVE_PROGRESS) saveProgress(null);  // the class app clears it when the score is saved
   document.body.classList.remove('boss-mode');
   state.bossBeaten = boss.hp === 0;
   if (state.bossBeaten) state.teams.forEach((_, i) => addPoints(i, 500, 'Boss defeated!'));
