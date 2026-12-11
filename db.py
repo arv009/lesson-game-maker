@@ -363,8 +363,21 @@ def teacher_students(teacher_id: str) -> list[dict]:
 
 def student_sections(student_id: str) -> list[dict]:
     """The sections a student is in (one per teacher)."""
-    return _rows("""SELECT s.name, u.name AS teacher FROM section_members m JOIN sections s ON s.id = m.section_id
-            JOIN users u ON u.id = m.teacher_id WHERE m.student_id = :s ORDER BY s.name""", s=student_id)
+    return _rows("""SELECT s.id, s.name, s.teacher_id, u.name AS teacher FROM section_members m
+            JOIN sections s ON s.id = m.section_id JOIN users u ON u.id = m.teacher_id
+            WHERE m.student_id = :s ORDER BY s.name""", s=student_id)
+
+
+def all_sections() -> list[dict]:
+    """Every section of every teacher, for students to pick from."""
+    return _rows("""SELECT s.id, s.name, s.teacher_id, u.name AS teacher FROM sections s
+            JOIN users u ON u.id = s.teacher_id ORDER BY s.name, u.name""")
+
+
+def join_section(student_id: str, section_id: str) -> None:
+    rows = _rows("SELECT teacher_id FROM sections WHERE id = :id", id=section_id)
+    if rows:
+        set_section(rows[0]["teacher_id"], student_id, section_id)
 
 
 # ------------------------------------------------------------------ save and continue

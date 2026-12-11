@@ -33,8 +33,13 @@ Philippines where the student is the hero and a guide character teaches them one
   on track, doing great, not started), first-try accuracy, plays, hints, where they stopped and progress over time; chapter and final quiz results (pass rates, tries, who has not passed); which skills
   the class finds hardest; the hardest questions with the most common wrong answers; a page for each student;
   and CSV downloads for Excel or Google Sheets.
+- **Lesson files and links**: in Make a game, teachers can type notes, upload their slides, lesson plan,
+  module or worksheet (PowerPoint .pptx, Word .docx, PDF or text), and paste links to web pages or shared
+  Google Docs / Slides. The game is built from what is in them. Old .ppt/.doc files must be saved as
+  .pptx/.docx first, and scanned pages (pictures of text) can't be read.
 - **Sections**: teachers who handle more than one class make a section for each (e.g. Grade 5 - Sampaguita)
   in **My sections**. Each section has a code: students type it in **Join a game** to put themselves in it,
+  students choose their section when they create their account (and can change it in **My hero**),
   or the teacher picks each student's section. The dashboard then shows one section at a time (all its
   numbers, quizzes, skills and downloads) or compares the sections side by side.
 - **Ask MathLaro AI**: teachers ask questions about their class in English or Filipino ("Who needs help

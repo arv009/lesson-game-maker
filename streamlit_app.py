@@ -38,6 +38,7 @@ import avatars  # noqa: E402
 import places  # noqa: E402
 import class_ai  # noqa: E402
 import dashboard  # noqa: E402
+import lesson_sources  # noqa: E402
 from game_builder import build_game  # noqa: E402  (after the key is set)
 from offline import game_page, offline_file_name  # noqa: E402
 
@@ -205,6 +206,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .lb-empty { background: #f8fafc; border-radius: 12px; padding: 1rem; text-align: center; color: #6b7280; margin-bottom: 1rem; }
 .player-card { background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
 .player-card .lvl { width: 4.2rem; height: 4.2rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); color: #431407; display: grid; place-items: center; font-size: 1.7rem; font-weight: 900; box-shadow: 0 0 18px rgba(250,204,21,.6); }
+.player-card .sec { display: inline-block; background: rgba(255,255,255,.16); border-radius: 999px; padding: .05rem .6rem; margin: .2rem .3rem .2rem 0; font-size: .8rem; font-weight: 700; }
 .player-card .who { flex: 1; min-width: 180px; } .player-card .who b { font-size: 1.3rem; } .player-card .who div { opacity: .9; }
 .xpbar { height: 12px; background: rgba(255,255,255,.2); border-radius: 999px; overflow: hidden; margin-top: .4rem; }
 .xpbar div { height: 100%; background: linear-gradient(90deg, #facc15, #f97316); border-radius: 999px; }
@@ -272,6 +274,34 @@ def profile_page(user: dict, level: int | None) -> None:
                     user["avatar"] = cid
                     st.toast(f"You are now the {h['name']}!")
                     st.rerun()
+
+
+def section_label(sections: list[dict], section_id: str) -> str:
+    s = next((x for x in sections if x["id"] == section_id), None)
+    return f"{s['name']} ({s['teacher']})" if s else ""
+
+
+def my_section_box(user: dict) -> None:
+    """Student: see and change their section."""
+    st.subheader("My section")
+    mine = db.student_sections(user["id"])
+    everyone = db.all_sections()
+    if mine:
+        st.markdown("You are in: " + "; ".join(f"**{escape(s['name'])}** ({escape(s['teacher'])})" for s in mine))
+    else:
+        st.markdown("You are not in a section yet.")
+    if not everyone:
+        st.caption("Your teacher has not made sections yet.")
+        return
+    with st.form("my_section"):
+        a, b = st.columns([4, 1], vertical_alignment="bottom")
+        pick = a.selectbox("Change or add a section", [s["id"] for s in everyone], index=None,
+                           placeholder="Choose your section", format_func=lambda i: section_label(everyone, i))
+        if b.form_submit_button("Save", width="stretch") and pick:
+            db.join_section(user["id"], pick)
+            st.toast("Section saved")
+            st.rerun()
+    st.caption("You have one section for each teacher. Choosing another section of the same teacher moves you there.")
 
 
 def sections_page(teacher_id: str) -> None:
@@ -425,15 +455,23 @@ if not user:
                           placeholder="e.g. Juan Dela Cruz" if role == "student" else "e.g. Ms. Reyes")
         u2 = st.text_input("Choose a username", placeholder="letters and numbers, no spaces")
         p2 = st.text_input("Choose a password", type="password", help="At least 4 characters. Write it down!")
+        sections = db.all_sections() if role == "student" else []
+        sec_pick = st.selectbox("Your section", [s["id"] for s in sections], index=None,
+                                placeholder="Choose your section", format_func=lambda i: section_label(sections, i),
+                                help="Your class, e.g. Grade 5 - Sampaguita. Type to search.") if sections else None
         need_code = role == "teacher" and bool(os.environ.get("TEACHER_SIGNUP_CODE"))
         tcode = st.text_input("Teacher sign-up code", type="password",
                               help="Ask the person who runs this app.") if need_code else ""
         if st.form_submit_button("Create account", width="stretch"):
             if need_code and tcode.strip() != os.environ["TEACHER_SIGNUP_CODE"].strip():
                 st.error("That teacher sign-up code is not right.")
+            elif sections and not sec_pick:
+                st.error("Please choose your section.")
             else:
                 try:
                     st.session_state.user = db.create_user(u2, n, p2, role)
+                    if sec_pick:
+                        db.join_section(st.session_state.user["id"], sec_pick)
                     st.rerun()
                 except ValueError as e:
                     st.error(str(e))
@@ -483,6 +521,12 @@ if user["role"] == "teacher":
             key_terms = st.text_input("Key formulas, rules or words that must be in the game (optional)",
                                       placeholder="e.g. least common denominator, A = l x w, equivalent fractions")
             lesson_notes = st.text_area("Your lesson notes or textbook text (optional, but makes the game match your class)", height=110)
+            files = st.file_uploader("Or upload your lesson files (optional): PowerPoint, Word, PDF or text",
+                                     type=lesson_sources.FILE_TYPES, accept_multiple_files=True,
+                                     help="Your slides, lesson plan, module or worksheet. The game follows what is in them.")
+            links = st.text_area("Links to online resources you use (optional, one per line)", height=80,
+                                 placeholder="e.g. https://www.mathsisfun.com/fractions_addition.html\n"
+                                             "or a Google Docs / Slides link shared as \"Anyone with the link\"")
             curriculum = st.text_input("Curriculum or standard (optional)", placeholder="e.g. DepEd MELC M5NS-Ig-1")
 
             st.subheader("2. Your students")
@@ -532,6 +576,26 @@ if user["role"] == "teacher":
             submitted = st.form_submit_button("Make my game", type="primary", width="stretch")
 
         if submitted:
+            materials, problems = [], []
+            url_list = [u.strip() for u in links.splitlines() if u.strip()][:8]
+            if files or url_list:
+                with st.spinner("Reading your files and links..."):
+                    for f in files or []:
+                        try:
+                            materials.append((f"file: {f.name}", lesson_sources.read_file(f.name, f.getvalue())))
+                        except ValueError as e:
+                            problems.append(str(e))
+                    for u in url_list:
+                        try:
+                            title, text = lesson_sources.read_link(u)
+                            materials.append((f"link: {title} ({u})", text))
+                        except ValueError as e:
+                            problems.append(str(e))
+                if materials:
+                    st.success("Read: " + "; ".join(label.split(": ", 1)[1] for label, _ in materials))
+                if problems:
+                    st.warning("Skipped:  \n" + "  \n".join(problems))
+            lesson_notes = lesson_sources.combine(lesson_notes, materials)
             if not topic.strip() or not grade_level.strip():
                 st.error("Please give the lesson topic and grade level.")
             else:
@@ -682,6 +746,10 @@ else:
             st.caption("My section: " + "; ".join(f"{s['name']} ({s['teacher']})" for s in mine_sec))
         st.caption("No code yet? Try the practice game with the code SAMPLE.")
 
+    elif view == "profile":
+        my_section_box(user)
+        st.divider()
+        profile_page(user, db.level_info(db.xp_of(me))["level"])
     elif not joined_games:
         st.info("You have no games yet. Click Join a game and type the code from your teacher.")
 
@@ -727,8 +795,6 @@ else:
             with st.expander(g["title"]):
                 st.markdown(board_html(db.game_leaderboard(g["id"]), me, "score", "pts"), unsafe_allow_html=True)
 
-    elif view == "profile":
-        profile_page(user, db.level_info(db.xp_of(me))["level"])
 
     else:  # trophies
         st.subheader("Trophy case")
@@ -748,6 +814,7 @@ else:
     lvl = db.level_info(xp)
     card_slot.markdown(f"""<div class="player-card">{avatars.img(avatars.pick(user), 84, "hero-pic")}<div class="lvl">{lvl['level']}</div>
         <div class="who"><b>{escape(user['name'])}</b><div>Level {lvl['level']} {lvl['title']}</div>
+          {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
           <div style="font-size:.8rem">{xp:,} XP. {lvl['next_at'] - xp:,} XP to level {lvl['level'] + 1}</div></div>
         <div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
