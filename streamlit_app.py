@@ -326,9 +326,11 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .st-key-pcard .player-card .who b { font-size: 1.8rem; line-height: 1.15; }
 .st-key-pcard [data-testid="stColumn"]:last-child { padding-left: 1rem; }  /* room between the counts and the buttons */
 @media (max-width: 640px) {  /* phone: the buttons stack under the counts */
-  .st-key-pcard .player-card { flex-direction: column; text-align: center; gap: .9rem; }
-  .st-key-pcard .player-card .who { flex: none; min-width: 0; width: 100%; }
-  .st-key-pcard .stats { justify-content: center; }
+  /* photo and name side by side, centered; the counts get their own centered row */
+  .st-key-pcard .player-card { display: grid; grid-template-columns: 6rem minmax(0, 13.5rem); justify-content: center; align-items: center; gap: .9rem 1rem; }
+  .st-key-pcard .player-card .who { min-width: 0; }
+  .st-key-pcard .player-card .who b { font-size: 1.5rem; }
+  .st-key-pcard .stats { grid-column: 1 / -1; justify-content: center; }
   .st-key-pcard [data-testid="stColumn"]:last-child { padding-left: 0; padding-top: 1.6rem; }
 }
 .st-key-pcard .stButton button { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.45); white-space: nowrap; }
