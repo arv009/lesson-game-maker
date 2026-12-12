@@ -320,6 +320,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .player-card .who { flex: 1; min-width: 180px; } .player-card .who b { font-size: 1.3rem; } .player-card .who div { opacity: .9; }
 .xpbar { height: 12px; background: rgba(255,255,255,.2); border-radius: 999px; overflow: hidden; margin-top: .4rem; }
 .xpbar div { height: 100%; background: linear-gradient(90deg, #facc15, #f97316); border-radius: 999px; }
+.stats { display: flex; flex-wrap: nowrap; gap: 1.4rem; align-items: center; }
 .stat { text-align: center; min-width: 4.5rem; } .stat b { display: block; font-size: 1.5rem; } .stat span { font-size: .8rem; opacity: .8; }
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin-bottom: 1rem; }
 .bdg { border-radius: 14px; padding: .8rem; text-align: center; background: #fef3c7; border: 2px solid #f59e0b; }
@@ -880,9 +881,9 @@ if user["role"] == "teacher":
     t_card = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), None)}
         <div class="who"><b>{escape(user['name'])}</b><div><span class="teacher-tag">Teacher</span></div>
           <div style="font-size:.85rem;margin-top:.3rem">Make math games and share their codes with your students.</div></div>
-        <div class="stat"><b>{len(db.teacher_sections(user["id"]))}</b><span>sections</span></div>
+        <div class="stats"><div class="stat"><b>{len(db.teacher_sections(user["id"]))}</b><span>sections</span></div>
         <div class="stat"><b>{len(db.teacher_students(user["id"]))}</b><span>students</span></div>
-        <div class="stat"><b>{len(mine)}</b><span>games</span></div></div>"""
+        <div class="stat"><b>{len(mine)}</b><span>games</span></div></div></div>"""
     top_l.markdown(" ".join(line.strip() for line in t_card.splitlines()), unsafe_allow_html=True)
     if st.session_state.get("t_view") is None and not st.session_state.get("profile_open"):
         st.session_state.t_view = "dash" if mine else "make"
@@ -1285,7 +1286,7 @@ else:
           {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
           <div style="font-size:.8rem">{xp:,} total points. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} more points to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>
-        <div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
+        <div class="stats"><div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
         <div class="stat"><b>{len(joined_games)}</b><span>games</span></div>
-        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div>"""
+        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div></div>"""
     card_slot.markdown(" ".join(line.strip() for line in card_html.splitlines()), unsafe_allow_html=True)
