@@ -74,7 +74,8 @@ Philippines where the student is the hero and a guide character teaches them one
 - **Teach, then check**: each lesson shows the rule or formula, a real-life example and a
   worked example in steps. A wrong answer makes the guide re-teach it, and the student tries
   again for half points.
-- **Math game types** (one per chapter, picked by the teacher):
+- **Math game types** (one per chapter). By default **the AI chooses** the type that best fits each
+  chapter's skill and exercises (and uses at least two types); teachers can instead pick the types themselves:
   - *Story quest*: story questions with typed number answers (12, 0.5 and 1/2 all count) and
     number lines where students place a point.
   - *Platform run*: run and jump through a level, collect coins, hop over blobs, then jump up

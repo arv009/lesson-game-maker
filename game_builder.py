@@ -271,7 +271,9 @@ How every chapter works (one chapter per requested level):
   not vocabulary recall. Start easy and get harder within each chapter.
 - recap: 2-4 short sentences of what the chapter taught.
 
-Game types (set chapter.game_type; use only the styles the teacher picked, and vary them):
+Game types (set chapter.game_type; use only the styles the teacher picked, and vary them. If the teacher
+left the choice to you, choose for each chapter the type whose way of answering best fits what that
+chapter practices, and use at least two different types):
 - "story_quest": classic story questions. Any question type.
 - "platform_run": the hero runs and jumps through a level and must jump into the door with the right
   answer. All its question beats are multiple_choice with 3-4 SHORT choices (a number or tiny expression).

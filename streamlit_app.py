@@ -258,6 +258,12 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 </style>""", unsafe_allow_html=True)
 
 
+AI_PICKS = "Let the AI choose the best games (recommended)"
+AI_PICKS_NOTE = ("AI's choice: pick, for each chapter, the game type that best fits its skill, the grade and "
+                 "the kind of answer (for example tindahan for money, anggulo for angles, number_jump for "
+                 "fractions on a number line, geoboard for area and perimeter, manipulatives for place value "
+                 "or cutting fractions, an arcade game for quick multiple-choice practice, story_quest for "
+                 "word problems and typed answers). Use at least two different types. Any of: ")
 GAME_STYLES = {  # shown name: (game_type, what it is and which lessons it fits)
     "Story quest": ("story_quest", "story questions with typed answers and number lines. Any lesson."),
     "Platform run": ("platform_run", "run and jump into the block with the right answer. Any lesson."),
@@ -756,9 +762,11 @@ if user["role"] == "teacher":
                                                                   "Teams (projected on the board)", "Whole class together (projected)"])
             num_teams = c2.number_input("How many teams? (Teams mode only)", 2, 6, 2)
             game_styles = st.multiselect(
-                "Game types to use (one per chapter, mixed)", list(GAME_STYLES),
-                default=["Story quest", "Platform run", "Meteor blaster"],
-                help="The AI uses a game type only when it fits the lesson.  \n" +
+                "Game types to use (one per chapter, mixed)", [AI_PICKS, *GAME_STYLES],
+                default=[AI_PICKS],
+                help="Keep \"Let the AI choose\" and the AI picks the game type that best fits each chapter's "
+                     "lesson and exercises. Or remove it and pick the types yourself; the AI uses a type "
+                     "only when it fits the lesson.  \n" +
                      "  \n".join(f"**{k}**: {v[1]}" for k, v in GAME_STYLES.items()))
             with st.expander("Which lessons and grades each game type fits"):
                 st.markdown("\n".join(f"- **{k}**: {v[1]}" for k, v in GAME_STYLES.items()))
@@ -812,8 +820,11 @@ if user["role"] == "teacher":
                 st.error("Please give the lesson topic and grade level.")
             else:
                 styles = {k: v[0] for k, v in GAME_STYLES.items()}
+                picked = [x for x in game_styles if x in styles]
+                style_text = (AI_PICKS_NOTE + ", ".join(styles.values())) if AI_PICKS in game_styles or not picked \
+                    else ", ".join(styles[x] for x in picked)
                 info = dict(topic=topic, subject="Mathematics", objectives=objectives, key_terms=key_terms,
-                            game_styles=", ".join(styles[x] for x in game_styles) or "story_quest, platform_run, meteor_blaster",
+                            game_styles=style_text,
                             lesson_notes=lesson_notes, curriculum=curriculum, grade_level=grade_level,
                             student_level=student_level, difficulty=difficulty, prior_knowledge=prior_knowledge,
                             language="English with Filipino support" if language.startswith("English with") else language,
