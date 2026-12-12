@@ -175,11 +175,14 @@ def board_html(rows: list[dict], me: str | None, value: str, label: str, sub=Non
     if not rows:
         return '<div class="lb-empty">No scores yet. Be the first on the board!</div>'
     out = []
+    xp = {r["student_id"]: r["xp"] for r in rows if "xp" in r and r.get("student_id")}
+    xp.update(db.total_points(r.get("student_id") for r in rows if r.get("student_id") not in xp))
     for i, r in enumerate(rows, 1):
         mine = " me" if r.get("student_id") == me else ""
+        tier = db.level_info(xp[r["student_id"]])["tier"] if r.get("student_id") in xp else None
         medal = f'<span class="lb-medal {MEDALS[i]}">{i}</span>' if i in MEDALS else f'<span class="lb-rank">{i}</span>'
         extra = f'<small>{escape(sub(r))}</small>' if sub else ""
-        out.append(f'<div class="lb-row{mine}">{medal}{avatars.user_img(r, 38, "lb-av")}<span class="lb-name">{escape(r["name"])}'
+        out.append(f'<div class="lb-row{mine}">{medal}{ring(avatars.user_img(r, 38, "lb-av"), tier)}<span class="lb-name">{escape(r["name"])}'
                    f'{" (you)" if mine else ""}{extra}</span><b>{r[value]:,}</b><span class="lb-unit">{label}</span></div>')
     return f'<div class="lb">{"".join(out)}</div>'
 
@@ -199,6 +202,23 @@ def rank_message(rows: list[dict], me: str, value: str, unit: str = "points") ->
 def logout() -> None:
     for k in list(st.session_state.keys()):
         del st.session_state[k]
+
+
+# One color per level title (every 2 levels), from Beginner (gray) to Math God (a moving rainbow of gold).
+TIER_COLORS = ["#94a3b8", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#f97316", "#F9423A",
+               "#facc15"]
+
+
+def ring(img: str, tier: int | None) -> str:
+    """A student's photo inside the color ring of their level title."""
+    if tier is None:
+        return img
+    return f'<span class="ring t{tier}" style="--ring:{TIER_COLORS[tier]}" title="{db.LEVEL_TITLES[tier]}">{img}</span>'
+
+
+def title_tag(lvl: dict) -> str:
+    return (f'<span class="tier-tag t{lvl["tier"]}" style="--ring:{TIER_COLORS[lvl["tier"]]}">'
+            f'Level {lvl["level"]} {escape(lvl["title"])}</span>')
 
 
 def level_text(xp: int) -> str:
@@ -273,7 +293,26 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .bdg .ic { width: 2.2rem; height: 2.2rem; margin: 0 auto .3rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); }
 .bdg.locked .ic { background: #d1d5db; }
 .lb-av { border-radius: 50%; flex-shrink: 0; }
-.player-card .hero-pic { width: 5.2rem; height: 5.2rem; flex-shrink: 0; border: 3px solid #facc15; box-shadow: 0 0 14px rgba(250,204,21,.45); }
+.player-card .hero-pic { width: 5.2rem; height: 5.2rem; flex-shrink: 0; }
+.player-card .lvl { background: var(--ring, #facc15); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); box-shadow: 0 0 16px var(--ring, #facc15); }
+.ring { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 50%; padding: 3px; background: var(--ring); }
+.ring img { position: relative; display: block; border: 2px solid #fff; border-radius: 50%; }
+.ring.t3, .ring.t4, .ring.t5 { box-shadow: 0 0 6px var(--ring); }
+.ring.t6, .ring.t7, .ring.t8 { padding: 4px; box-shadow: 0 0 12px var(--ring); }
+.ring.t9 { padding: 4px; background: none; box-shadow: 0 0 16px #facc15, 0 0 30px rgba(249,66,58,.45); }
+.ring.t9::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#facc15, #F9423A, #a855f7, #0038A8, #22c55e, #facc15); animation: ringspin 3s linear infinite; }
+@keyframes ringspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ring.t9::before { animation: none; } }
+.tier-tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; margin-top: .25rem; font-size: .85rem; font-weight: 800;
+  color: #fff; background: var(--ring); text-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.tier-tag.t9 { background: linear-gradient(90deg, #facc15, #F9423A, #a855f7); }
+.tier-ladder { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; margin: .4rem 0 1rem; }
+.tier-step { display: flex; flex-direction: column; align-items: center; text-align: center; padding: .5rem; border-radius: 12px; background: #f8fafc; border: 2px solid transparent; }
+.tier-step span { width: 2rem; height: 2rem; border-radius: 50%; background: var(--ring); margin-bottom: .25rem; }
+.tier-step:last-child span { background: conic-gradient(#facc15, #F9423A, #a855f7, #0038A8, #22c55e, #facc15); }
+.tier-step small { color: #6b7280; } .tier-step.now { border-color: var(--ring); background: #fff; box-shadow: 0 0 10px var(--ring); }
+.tier-step.ahead { opacity: .45; }
 .me-chip { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; font-weight: 700; margin-bottom: .3rem; }
 .me-chip img { border-radius: 50%; }
 .hero-show { display: flex; gap: 1.2rem; align-items: center; background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; margin-bottom: .8rem; }
@@ -349,9 +388,15 @@ def profile_page(user: dict, level: dict | None = None) -> None:
     """Everyone's profile: a display name and their own photo (their initials until they upload one).
     level: the student's level_info, shown under their name (None for teachers)."""
     teacher = user["role"] == "teacher"
-    who = "Teacher" if teacher else f"Level {level['level']} {escape(level['title'])}" if level else "Student"
-    st.markdown(f'''<div class="hero-show">{avatars.user_img(user, 110)}<div><div>Your profile</div>
+    who = "Teacher" if teacher else title_tag(level) if level else "Student"
+    pic = avatars.user_img(user, 110)
+    st.markdown(f'''<div class="hero-show">{ring(pic, level["tier"]) if level else pic}<div><div>Your profile</div>
         <b>{escape(user["name"])}</b><div>{who}</div></div></div>''', unsafe_allow_html=True)
+    if level:  # every title and its color; the ones still ahead are faded
+        steps = "".join(f'<div class="tier-step{" now" if i == level["tier"] else " ahead" if i > level["tier"] else ""}" '
+                        f'style="--ring:{c}"><span></span><b>{t}</b><small>Levels {2 * i + 1}-{2 * i + 2}</small></div>'
+                        for i, (t, c) in enumerate(zip(db.LEVEL_TITLES, TIER_COLORS)))
+        st.markdown(f'<div class="tier-ladder">{steps}</div>', unsafe_allow_html=True)
     with st.form("profile_name"):
         a, b = st.columns([4, 1], vertical_alignment="bottom")
         new_name = a.text_input("Name students see" if teacher else "Name shown on leaderboards",
@@ -724,7 +769,8 @@ if st.session_state.get("new_recovery"):
     st.stop()
 
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
-top_r.markdown(f'<div class="me-chip">{avatars.user_img(user, 34)}{escape(user["name"])}</div>',
+top_r.markdown(f'<div class="me-chip">{ring(avatars.user_img(user, 34), db.level_info(db.xp_of(user["id"]))["tier"] if user["role"] == "student" else None)}'
+               f'{escape(user["name"])}</div>',
                unsafe_allow_html=True)
 top_r.button("Log out", on_click=logout, width="stretch")
 
@@ -1126,8 +1172,8 @@ else:
 
     xp = db.xp_of(me)
     lvl = db.level_info(xp)
-    card_html = f"""<div class="player-card">{avatars.user_img(user, 84, "hero-pic")}<div class="lvl">{lvl['level']}</div>
-        <div class="who"><b>{escape(user['name'])}</b><div>Level {lvl['level']} {lvl['title']}</div>
+    card_html = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), lvl["tier"])}<div class="lvl" style="--ring:{TIER_COLORS[lvl["tier"]]}">{lvl['level']}</div>
+        <div class="who"><b>{escape(user['name'])}</b><div>{title_tag(lvl)}</div>
           {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
           <div style="font-size:.8rem">{xp:,} total points. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} more points to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>

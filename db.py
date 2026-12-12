@@ -865,8 +865,8 @@ def day_streak(student_id: str) -> int:
 
 
 MAX_LEVEL = 20
-LEVEL_TITLES = ["Rookie", "Explorer", "Problem Solver", "Number Ninja", "Pattern Finder", "Math Champion",
-                "Puzzle Master", "Math Legend", "Grandmaster", "Math Master"]  # a new title every 2 levels
+LEVEL_TITLES = ["Beginner", "Explorer", "Problem Solver", "Number Ninja", "Pattern Finder", "Math Champion",
+                "Puzzle Master", "Math Legend", "Grandmaster", "Math God"]  # a new title (and color) every 2 levels
 
 
 def level_start(level: int) -> int:
@@ -884,11 +884,32 @@ def level_info(xp: int) -> dict:
     level = 1
     while level < MAX_LEVEL and level_start(level + 1) <= xp:
         level += 1
-    title = LEVEL_TITLES[min(len(LEVEL_TITLES) - 1, (level - 1) // 2)]
+    tier = min(len(LEVEL_TITLES) - 1, (level - 1) // 2)
+    title = LEVEL_TITLES[tier]
     if level == MAX_LEVEL:
-        return {"level": level, "title": title, "into": 1, "need": 1, "next_at": None, "max": True}
+        return {"level": level, "tier": tier, "title": title, "into": 1, "need": 1, "next_at": None, "max": True}
     start, nxt = level_start(level), level_start(level + 1)
-    return {"level": level, "title": title, "into": xp - start, "need": nxt - start, "next_at": nxt, "max": False}
+    return {"level": level, "tier": tier, "title": title, "into": xp - start, "need": nxt - start,
+            "next_at": nxt, "max": False}
+
+
+def total_points(student_ids) -> dict[str, int]:
+    """Total points (XP) of many students at once, for the level colors on leaderboards."""
+    ids = list({i for i in student_ids if i})
+    if not ids:
+        return {}
+    best: dict[tuple[str, str], int] = {}
+    with engine().connect() as c:
+        for table in ("attempts", "chapter_points"):
+            q = text(f"SELECT student_id, game_id, MAX(score) AS best FROM {table} WHERE student_id IN :ids "
+                     "GROUP BY student_id, game_id").bindparams(bindparam("ids", expanding=True))
+            for r in c.execute(q, {"ids": ids}):
+                k = (r.student_id, r.game_id)
+                best[k] = max(best.get(k, 0), int(r.best))
+    out = dict.fromkeys(ids, 0)
+    for (sid, _), pts in best.items():
+        out[sid] += pts
+    return out
 
 
 def badges(student_id: str) -> list[tuple[str, str, bool]]:
