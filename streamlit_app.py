@@ -273,7 +273,7 @@ def section_pick(key: str, sections: list[dict], mine: str | None = None) -> str
 
 # ---------------------------------------------------------------- style
 st.markdown("""<style>
-.block-container { padding-top: 2rem; max-width: 1100px; }
+.block-container { padding-top: 4.5rem; max-width: 1100px; }  /* clear of the top bar (and the phone Menu button) */
 .lgm-hero { background: linear-gradient(135deg, #0038A8, #F9423A); color: #fff; padding: 1.3rem 1.8rem; border-radius: 16px; margin-bottom: 1rem; }
 .lgm-hero h1 { color: #fff; margin: 0; font-size: 2rem; } .lgm-hero p { margin: .3rem 0 0; opacity: .92; }
 div[role="radiogroup"] { gap: .5rem; flex-wrap: wrap; }
@@ -314,7 +314,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .lb-medal.bronze { background: linear-gradient(135deg, #fdba74, #c2410c); color: #431407; }
 .lb-rank { background: #e5e7eb; color: #374151; }
 .lb-empty { background: #f8fafc; border-radius: 12px; padding: 1rem; text-align: center; color: #6b7280; margin-bottom: 1rem; }
-.player-card { background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
+.player-card { margin-bottom: .6rem; background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
 .player-card .lvl { width: 4.2rem; height: 4.2rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); color: #431407; display: grid; place-items: center; font-size: 1.7rem; font-weight: 900; box-shadow: 0 0 18px rgba(250,204,21,.6); }
 .player-card .sec { display: inline-block; background: rgba(255,255,255,.16); border-radius: 999px; padding: .05rem .6rem; margin: .2rem .3rem .2rem 0; font-size: .8rem; font-weight: 700; }
 .player-card .who { flex: 1; min-width: 180px; } .player-card .who b { font-size: 1.3rem; } .player-card .who div { opacity: .9; }
@@ -849,10 +849,9 @@ for _k in ("t_view", "s_view"):  # "My profile" is no longer in the menu (it is 
         st.session_state.profile_open = True
 
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
-_lvl = db.level_info(db.xp_of(user["id"])) if user["role"] == "student" else None
-top_r.markdown(f'<div class="me-box">{ring(avatars.user_img(user, 76), _lvl["tier"] if _lvl else None)}'
-               f'<b>{escape(user["name"])}</b>{title_tag(_lvl) if _lvl else "<span>Teacher</span>"}</div>',
-               unsafe_allow_html=True)
+if user["role"] == "teacher":  # a student's photo, name and rank are already on their player card
+    top_r.markdown(f'<div class="me-box">{avatars.user_img(user, 76)}<b>{escape(user["name"])}</b><span>Teacher</span></div>',
+                   unsafe_allow_html=True)
 top_r.button("My profile", on_click=open_profile, width="stretch", icon=":material/person:",
              type="primary" if st.session_state.get("profile_open") else "secondary")
 top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout:")
