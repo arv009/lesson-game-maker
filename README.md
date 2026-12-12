@@ -30,6 +30,13 @@ Philippines where the student is the hero and a guide character teaches them one
   barangays, Luis Morales Park, the public market, the Kamote Festival, Puto Moncada, palay and kamote
   farming) and real Wikimedia photos of the church, town hall, plaza and market, so students see their
   own town. The facts and their sources are in `places.py`. Other Philippine settings are still available.
+- **More local settings**: Tarlac province (Belenismo sa Tarlac, Kanlahi Festival, the Mount Pinatubo
+  trek from Capas, Monasterio de Tarlac, Capas National Shrine), Central Luzon / Region 3 (Giant Lantern
+  Festival, Barasoain Church, Mount Samat, Baler, Nueva Ecija rice, Zambales mangoes) and top vacation
+  spots (Boracay, Chocolate Hills, Puerto Princesa Underground River, Banaue, Vigan, Mayon, Siargao,
+  Taal), each with researched facts and real photos.
+- **Start everyone over**: in **My sections**, a teacher can put every student back to 0 points and
+  Chapter 1 on their games (type START OVER to confirm). Accounts, photos, sections and joined games stay.
 - **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,
   Tikbalang, Kapre, Bakunawa, Sigbin, Nuno sa Punso), drawn in the game and written to be spooky but kid-friendly.
 - **Profile photos and levels**: students and teachers upload their own photo (their initials show

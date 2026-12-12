@@ -410,6 +410,17 @@ def delete_game(game_id: str) -> None:
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
+def reset_scores(teacher_id: str) -> int:
+    """Starts every student over on this teacher's games: their points, answers, quiz results and saved
+    chapters on these games are deleted for good. Accounts, photos, sections and joined games stay.
+    Returns how many games were reset."""
+    games = [g["id"] for g in _rows("SELECT id FROM games WHERE teacher_id = :t", t=teacher_id)]
+    for gid in games:
+        for table in ("progress", "chapter_points", "quiz_results", "answers", "attempts"):
+            _run(f"DELETE FROM {table} WHERE game_id = :g", g=gid)
+    return len(games)
+
+
 # ------------------------------------------------------------------ students
 def find_section(code: str) -> dict | None:
     rows = _rows("SELECT * FROM sections WHERE code = :c", c=code.strip().upper().replace(" ", ""))

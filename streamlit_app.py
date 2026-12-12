@@ -49,7 +49,7 @@ log = logging.getLogger("mathlaro")
 game_component = components.declare_component("lgm_game", path=str(BASE / "component"))
 SAMPLE_ID = "sample-fractions"
 THEMES = [*places.SETTINGS, "Anywhere in the Philippines (let the AI choose)", "Island-hopping adventure in Palawan", "Barangay fiesta preparations",
-          "Sari-sari store business", "Rice terraces of Banaue", "Mayon Volcano expedition",
+          "Sari-sari store business",
           "Jeepney ride across the city", "Fishing village by the sea", "Mango and coconut farm",
           "Saving the coral reef in Tubbataha", "Mystery in old Intramuros"]
 
@@ -513,6 +513,25 @@ def my_section_box(user: dict) -> None:
             except ValueError as e:
                 st.error(str(e))
     st.caption("You have one section for each teacher. A new code from the same teacher moves you there.")
+
+
+def start_over_box(teacher_id: str) -> None:
+    """Puts every student back to 0 points on this teacher's games (after a typed confirmation)."""
+    if st.session_state.pop("reset_done", None):
+        st.success("Done. Every student starts at 0 points and from Chapter 1 on your games.")
+    with st.expander("Start everyone over (0 points, from Chapter 1)"):
+        st.warning("This deletes, for good, every student's points, answers, quiz results and saved chapters on "
+                   "all your games. Leaderboards and your dashboard start empty. Student accounts, photos, sections "
+                   "and joined games stay. This cannot be undone.")
+        with st.form("start_over", clear_on_submit=True):
+            word = st.text_input("Type START OVER to confirm")
+            if st.form_submit_button("Start everyone over", type="primary"):
+                if word.strip().upper() == "START OVER":
+                    db.reset_scores(teacher_id)
+                    st.session_state.reset_done = True
+                    st.rerun()
+                else:
+                    st.error("Type START OVER exactly to confirm.")
 
 
 def sections_page(teacher_id: str) -> None:
@@ -1027,6 +1046,7 @@ if user["role"] == "teacher":
 
     elif t_view == "sections":
         sections_page(user["id"])
+        start_over_box(user["id"])
 
     elif t_view == "dash":
         data = dashboard.render(user["id"], mine)
@@ -1256,7 +1276,7 @@ else:
 
     xp = db.xp_of(me)
     lvl = db.level_info(xp)
-    card_html = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), lvl["tier"])}<div class="lvl" style="--ring:{TIER_COLORS[lvl["tier"]]};--glow:{TIER_GLOW[lvl["tier"]]};--ink:{TIER_INK[lvl["tier"]]}">{lvl['level']}</div>
+    card_html = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), lvl["tier"])}
         <div class="who"><b>{escape(user['name'])}</b><div>{title_tag(lvl)}</div>
           {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
