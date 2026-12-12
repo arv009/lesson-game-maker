@@ -356,6 +356,8 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .me-box { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; margin-bottom: .5rem; }
 .me-box > b { font-size: 1.15rem; line-height: 1.2; } .me-box > span:last-child:not(.tier-tag) { color: #6b7280; font-size: .9rem; }
 .me-box .tier-tag { margin-top: 0; }
+.player-card > img.hero-pic { border: 3px solid #fff; box-shadow: 0 0 14px rgba(255,255,255,.35); }
+.teacher-tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; margin-top: .25rem; font-size: .85rem; font-weight: 800; background: #F9423A; color: #fff; }
 .hero-show { display: flex; gap: 1.2rem; align-items: center; background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; margin-bottom: .8rem; }
 .hero-show b { font-size: 1.4rem; } .hero-show .tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; font-size: .8rem; font-weight: 800; color: #fff; margin-top: .3rem; }
 </style>""", unsafe_allow_html=True)
@@ -868,18 +870,20 @@ for _k in ("t_view", "s_view"):  # "My profile" is no longer in the menu (it is 
         st.session_state.profile_open = True
 
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
-if user["role"] == "teacher":  # a student's photo, name and rank are already on their player card
-    top_r.markdown(f'<div class="me-box">{avatars.user_img(user, 76)}<b>{escape(user["name"])}</b><span>Teacher</span></div>',
-                   unsafe_allow_html=True)
 top_r.button("My profile", on_click=open_profile, width="stretch", icon=":material/person:",
              type="primary" if st.session_state.get("profile_open") else "secondary")
 top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout:")
 
 # ---------------------------------------------------------------- teacher
 if user["role"] == "teacher":
-    with top_l:
-        hero(f"Welcome, {user['name']}. Make math games and share their codes with your students.")
     mine = db.teacher_games(user["id"])
+    t_card = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), None)}
+        <div class="who"><b>{escape(user['name'])}</b><div><span class="teacher-tag">Teacher</span></div>
+          <div style="font-size:.85rem;margin-top:.3rem">Make math games and share their codes with your students.</div></div>
+        <div class="stat"><b>{len(db.teacher_sections(user["id"]))}</b><span>sections</span></div>
+        <div class="stat"><b>{len(db.teacher_students(user["id"]))}</b><span>students</span></div>
+        <div class="stat"><b>{len(mine)}</b><span>games</span></div></div>"""
+    top_l.markdown(" ".join(line.strip() for line in t_card.splitlines()), unsafe_allow_html=True)
     if st.session_state.get("t_view") is None and not st.session_state.get("profile_open"):
         st.session_state.t_view = "dash" if mine else "make"
 
