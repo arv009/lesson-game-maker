@@ -115,6 +115,21 @@ function wvGuess(b) {
   const all = [b.key_term, b.text, b.formula, b.example, ...(b.steps || [])].join(' '), low = all.toLowerCase();
   const item = Object.keys(WV_ITEMS).find(k => low.includes(k)) || (/peso/.test(low) ? 'coin' : 'dot');
   let m = all.match(/(\d+)\s*(?:×|\\times|\*)\s*(\d+)/);
+  if (/number line|\bjump|\bhop/.test(low)) {  // a number-line lesson gets a number line, even when it uses ×
+    const words = {one: 1, once: 1, two: 2, twice: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10};
+    const start = +((low.match(/(?:start|begin)\w*\s+(?:at|from|on)\s+(-?\d+(?:\.\d+)?)/) || [])[1] || 0);
+    const size = (low.match(/(?:jump|hop)s?\s+(?:(?:back|backward|forward|ahead|left|right)\s+)?(?:of\s+|by\s+)?(\d+(?:\.\d+)?)/) || [])[1];
+    const times = (low.match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten|once|twice)\s+(?:times|jumps|hops)/) || [])[1];
+    let v = null;
+    if (size || m) {
+      const b = size ? +size : +m[2], c = times ? (words[times] || +times) : m ? (+m[2] === b ? +m[1] : +m[2]) : 1;
+      v = {kind: 'number_line', a: start, b: /back|left|subtract|minus|take away/.test(low) ? -b : b, c, parts: [], item: ''};
+    } else {
+      const add = all.match(/(-?\d+)\s*([+\u2212-])\s*(\d+)\s*=/);
+      if (add) v = {kind: 'number_line', a: +add[1], b: add[2] === '+' ? +add[3] : -add[3], c: 1, parts: [], item: ''};
+    }
+    if (v && wvOk(v)) return v;
+  }
   if (m && /multipl|times|group|beses|×|\\times/.test(low)) {
     const v = {kind: /\barea\b|square unit/.test(low) ? 'area' : 'groups', a: +m[1], b: +m[2], c: 0, parts: [], item};
     if (wvOk(v)) return v;
@@ -312,6 +327,10 @@ const WV_DRAW = {
     return `Shade <b>${v.a}</b> of the ${v.b} parts. That is <b>${v.a}/${v.b}</b>.`;
   }},
 };
+const WV_HINT = {groups: 'to add the next group', area: 'to add the next row', number_line: 'to make the next jump',
+  bar: 'to add the next part', share: 'to share one more round', place_value: 'to add the next place', balance: 'for the next step',
+  perimeter: 'to add the next side', angle: 'to turn', money: 'to add the next coin or bill', percent: 'to shade the squares',
+  compare: 'to add the next bar', fraction: 'for the next step', steps: 'to see the next step'};
 function wireWorked(root) {
   root.querySelectorAll('.worked[data-wv]').forEach(box => {
     const v = wvSpecs[+box.dataset.wv], R = v && WV_DRAW[v.kind];
@@ -319,7 +338,10 @@ function wireWorked(root) {
     const pic = box.querySelector('.wv-pic'), say = box.querySelector('.wv-say'),
       next = box.querySelector('.wv-next'), again = box.querySelector('.wv-again'), total = R.stages(v, box);
     let s = 1;
-    const draw = () => { say.innerHTML = R.draw(v, s, pic, box); next.hidden = s >= total; again.hidden = s === 1; };
+    const draw = () => {
+      say.innerHTML = R.draw(v, s, pic, box) + (s < total ? `<div class="wv-hint">Press <b>${next.textContent}</b> ${WV_HINT[v.kind] || 'to see the next step'}.</div>` : '');
+      next.hidden = s >= total; again.hidden = s === 1;
+    };
     next.onclick = () => { s++; draw(); sfx.click(); };
     again.onclick = () => { s = 1; draw(); };
     draw();
