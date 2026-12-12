@@ -41,7 +41,9 @@ Philippines where the student is the hero and a guide character teaches them one
   profile and every leaderboard: Beginner (gray), Explorer (green), Problem Solver (teal), Number
   Ninja (blue), Pattern Finder (indigo), Math Champion (purple), Puzzle Master (pink), Math Legend
   (orange), Grandmaster (red) and Math God (a turning rainbow ring with a gold glow). The profile
-  page shows every title and color, with the ones still ahead faded.
+  page shows every title and color, with the ones still ahead faded. Each title also has a badge icon at
+  the lower right of the photo: a sprout, compass, light bulb, throwing star, magnifying glass, medal,
+  puzzle piece, shield, trophy and, for Math God, a crown.
 - **Forgot password**: students have no email, so a student who forgets asks their teacher. In
   **My sections**, the teacher picks the student (only students in their own sections) and clicks Reset
   to get a temporary password. It works for 24 hours; the student must choose a new one when they log in

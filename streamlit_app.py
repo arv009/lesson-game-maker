@@ -209,11 +209,33 @@ TIER_COLORS = ["#94a3b8", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7",
                "#facc15"]
 
 
+# A badge icon for each title (white on the title's color), drawn in a 24 x 24 box.
+_F, _S = 'fill="#fff"', 'fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"'
+TIER_ICONS = [
+    f'<path {_S} d="M12 21v-9"/><path {_F} d="M12 13C12 8.5 9 6 4 6c0 4.5 3 7 8 7zM12 11c0-4.5 3-7 8-7 0 4.5-3 7-8 7z"/>',  # Beginner: sprout
+    f'<circle {_S} cx="12" cy="12" r="9"/><path {_F} d="M16 8l-2.5 5.5L8 16l2.5-5.5z"/>',  # Explorer: compass
+    f'<path {_F} d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/><path {_S} d="M9.5 20h5M10.5 22.5h3"/>',  # Problem Solver: light bulb
+    f'<path {_F} d="M12 1.5l2.6 7.9L22.5 12l-7.9 2.6L12 22.5l-2.6-7.9L1.5 12l7.9-2.6z"/><circle cx="12" cy="12" r="2.2" style="fill:var(--ring)"/>',  # Number Ninja: throwing star
+    f'<circle {_S} cx="10" cy="10" r="6.5"/><path {_S} d="M15 15l6 6"/><path {_F} d="M7 9h2v2H7zM11 9h2v2h-2z"/>',  # Pattern Finder: magnifier
+    f'<path {_F} d="M7 1.5h4l1.5 6-3.5 1.5zM17 1.5h-4l-1.5 6 3.5 1.5z"/><circle {_F} cx="12" cy="15.5" r="7"/><circle cx="12" cy="15.5" r="3.5" style="fill:var(--ring)"/>',  # Math Champion: medal
+    f'<path {_F} d="M4 7h4.2a2.6 2.6 0 1 1 5 0H18v4.2a2.6 2.6 0 1 1 0 5V21h-4.8a2.6 2.6 0 1 0-5 0H4v-4.8a2.6 2.6 0 1 0 0-5z"/>',  # Puzzle Master: puzzle piece
+    f'<path {_F} d="M12 1.5l8.5 3.2V11c0 5.3-3.6 9.6-8.5 11.5C7.1 20.6 3.5 16.3 3.5 11V4.7z"/><path style="fill:var(--ring)" d="M12 6.5l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z"/>',  # Math Legend: shield with star
+    f'<path {_F} d="M6 2.5h12V8a6 6 0 0 1-12 0zM10.5 13.5h3V17h-3zM7.5 17h9v4.5h-9z"/><path {_S} d="M6 4.5H3.5V7A4 4 0 0 0 7 11M18 4.5h2.5V7A4 4 0 0 1 17 11"/>',  # Grandmaster: trophy
+    f'<path {_F} d="M2.5 7.5l5 4.5L12 4l4.5 8 5-4.5-2 12.5h-15z"/><circle {_F} cx="2.5" cy="6.5" r="1.6"/><circle {_F} cx="12" cy="3" r="1.6"/><circle {_F} cx="21.5" cy="6.5" r="1.6"/>',  # Math God: crown
+]
+
+
+def tier_icon(tier: int, cls: str = "tier-ic") -> str:
+    return (f'<span class="{cls} t{tier}" style="--ring:{TIER_COLORS[tier]}"><svg viewBox="0 0 24 24" aria-hidden="true">'
+            f'{TIER_ICONS[tier]}</svg></span>')
+
+
 def ring(img: str, tier: int | None) -> str:
-    """A student's photo inside the color ring of their level title."""
+    """A student's photo inside the color ring of their level title, with the title's badge icon at the lower right."""
     if tier is None:
         return img
-    return f'<span class="ring t{tier}" style="--ring:{TIER_COLORS[tier]}" title="{db.LEVEL_TITLES[tier]}">{img}</span>'
+    return (f'<span class="ring t{tier}" style="--ring:{TIER_COLORS[tier]}" title="{db.LEVEL_TITLES[tier]}">'
+            f'{img}{tier_icon(tier)}</span>')
 
 
 def title_tag(lvl: dict) -> str:
@@ -309,8 +331,12 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .tier-tag.t9 { background: linear-gradient(90deg, #facc15, #F9423A, #a855f7); }
 .tier-ladder { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; margin: .4rem 0 1rem; }
 .tier-step { display: flex; flex-direction: column; align-items: center; text-align: center; padding: .5rem; border-radius: 12px; background: #f8fafc; border: 2px solid transparent; }
-.tier-step span { width: 2rem; height: 2rem; border-radius: 50%; background: var(--ring); margin-bottom: .25rem; }
-.tier-step:last-child span { background: conic-gradient(#facc15, #F9423A, #a855f7, #0038A8, #22c55e, #facc15); }
+.tier-ic { position: absolute; right: -8%; bottom: -8%; width: 44%; height: 44%; min-width: 19px; min-height: 19px;
+  display: grid; place-items: center; border-radius: 50%; background: var(--ring); border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.35); box-sizing: border-box; }
+.tier-ic svg { width: 68%; height: 68%; display: block; }
+.tier-ic.t9 { background: linear-gradient(135deg, #facc15, #F9423A); }
+.tier-ic.big { position: static; width: 2.6rem; height: 2.6rem; margin-bottom: .3rem; }
 .tier-step small { color: #6b7280; } .tier-step.now { border-color: var(--ring); background: #fff; box-shadow: 0 0 10px var(--ring); }
 .tier-step.ahead { opacity: .45; }
 .me-chip { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; font-weight: 700; margin-bottom: .3rem; }
@@ -394,7 +420,7 @@ def profile_page(user: dict, level: dict | None = None) -> None:
         <b>{escape(user["name"])}</b><div>{who}</div></div></div>''', unsafe_allow_html=True)
     if level:  # every title and its color; the ones still ahead are faded
         steps = "".join(f'<div class="tier-step{" now" if i == level["tier"] else " ahead" if i > level["tier"] else ""}" '
-                        f'style="--ring:{c}"><span></span><b>{t}</b><small>Levels {2 * i + 1}-{2 * i + 2}</small></div>'
+                        f'style="--ring:{c}">{tier_icon(i, "tier-ic big")}<b>{t}</b><small>Levels {2 * i + 1}-{2 * i + 2}</small></div>'
                         for i, (t, c) in enumerate(zip(db.LEVEL_TITLES, TIER_COLORS)))
         st.markdown(f'<div class="tier-ladder">{steps}</div>', unsafe_allow_html=True)
     with st.form("profile_name"):
