@@ -15,6 +15,7 @@ import pandas as pd
 import dashboard
 
 MODEL = "claude-haiku-5-5"
+MAX_ANSWER = 8000  # tokens; a report on a whole class with next steps can be long
 
 SYSTEM = """You are MathLaro's class assistant. You help a math teacher in the Philippines understand
 their students' progress in MathLaro, a math story game. Many students are behind grade level.
@@ -168,8 +169,11 @@ def _stream(system: str, messages: list[dict]) -> Iterator[str]:
     client = anthropic.Anthropic()
     with client.messages.stream(
         model=MODEL,
-        max_tokens=2000,
+        max_tokens=MAX_ANSWER,
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         messages=messages,
     ) as stream:
         yield from stream.text_stream
+        if stream.get_final_message().stop_reason == "max_tokens":  # never stop mid-sentence without saying so
+            yield ("\n\n*The answer was too long and stopped here. Ask about fewer students at a time, "
+                   "or ask \"Continue\" to get the rest.*")
