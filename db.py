@@ -865,8 +865,11 @@ def day_streak(student_id: str) -> int:
 
 
 MAX_LEVEL = 20
-LEVEL_TITLES = ["Beginner", "Explorer", "Problem Solver", "Number Ninja", "Pattern Finder", "Math Champion",
-                "Puzzle Master", "Math Legend", "Grandmaster", "Math God"]  # a new title (and color) every 2 levels
+# A new title every 2 levels: the ranks of Arnis, the national martial art and sport (Republic Act 9850).
+# Colored belts first, then the black-belt Lakan ranks and the honored titles Guro (teacher),
+# Punong Guro (head teacher) and Datu (leader).
+LEVEL_TITLES = ["White Belt", "Yellow Belt", "Green Belt", "Blue Belt", "Brown Belt", "Lakan Isa", "Lakan Tatlo",
+                "Guro", "Punong Guro", "Datu"]
 
 
 def level_start(level: int) -> int:

@@ -8,8 +8,8 @@ Philippines where the student is the hero and a guide character teaches them one
 
 - **Teacher and student accounts**: teachers make games and get a 6-letter code for each one.
   Students log in, type the code to join, and only see their games (no answer keys, no game maker).
-- **Built to compete**: a leaderboard for every game, a class ranking, XP and levels (Beginner to
-  Math God), a trophy case of badges, and a daily play streak. Teachers see every student's
+- **Built to compete**: a leaderboard for every game, a class ranking, XP and Arnis ranks (White Belt to
+  Datu), a trophy case of badges, and a daily play streak. Teachers see every student's
   plays, best score and accuracy, and can open or close a game.
 - **Points count after every chapter**: a student's points are added to the leaderboards each time they
   finish a chapter, not only at the end of the game (shown as "playing now"). The points are checked
@@ -37,13 +37,12 @@ Philippines where the student is the hero and a guide character teaches them one
   (XP) from their best score in each game and climb from Level 1 to Level 20, with a new title every two
   levels. Each level takes a little longer: level 2 at 6,000 points (about 2 chapters), level 3 at
   17,000 (about one game), level 10 at 162,000 (about 9 games) and level 20 at 497,000 (about 28 games).
-  Each title has its own color, shown as a ring around the student's photo on the player card,
-  profile and every leaderboard: Beginner (gray), Explorer (green), Problem Solver (teal), Number
-  Ninja (blue), Pattern Finder (indigo), Math Champion (purple), Puzzle Master (pink), Math Legend
-  (orange), Grandmaster (red) and Math God (a turning rainbow ring with a gold glow). The profile
-  page shows every title and color, with the ones still ahead faded. Each title also has a badge icon at
-  the lower right of the photo: a sprout, compass, light bulb, throwing star, magnifying glass, medal,
-  puzzle piece, shield, trophy and, for Math God, a crown.
+  The level titles are the ranks of Arnis, the national martial art and sport (Republic Act 9850):
+  White, Yellow, Green, Blue and Brown Belt, then the black-belt ranks Lakan Isa and Lakan Tatlo, and the
+  honored titles Guro (teacher), Punong Guro (head teacher) and Datu (leader). Each rank has its belt as a
+  badge at the lower right of the student's photo and a frame in the belt's color (Datu's gold frame turns),
+  on the player card, profile, top bar and every leaderboard. The profile page shows every rank, with the
+  ones still ahead faded.
 - **Forgot password**: students have no email, so a student who forgets asks their teacher. In
   **My sections**, the teacher picks the student (only students in their own sections) and clicks Reset
   to get a temporary password. It works for 24 hours; the student must choose a new one when they log in
