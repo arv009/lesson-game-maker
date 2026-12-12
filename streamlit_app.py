@@ -889,8 +889,7 @@ top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout
 if user["role"] == "teacher":
     mine = db.teacher_games(user["id"])
     t_card = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), None)}
-        <div class="who"><b>{escape(user['name'])}</b><div><span class="teacher-tag">Teacher</span></div>
-          <div style="font-size:.85rem;margin-top:.3rem">Make math games and share their codes with your students.</div></div>
+        <div class="who"><b>{escape(user['name'])}</b><div><span class="teacher-tag">Teacher</span></div></div>
         <div class="stats"><div class="stat"><b>{len(db.teacher_sections(user["id"]))}</b><span>sections</span></div>
         <div class="stat"><b>{len(db.teacher_students(user["id"]))}</b><span>students</span></div>
         <div class="stat"><b>{len(mine)}</b><span>games</span></div></div></div>"""
