@@ -84,8 +84,8 @@ def student_copy(data: dict, student_id: str | None = None) -> dict:
 
 
 @st.cache_data(show_spinner="Preparing the offline file (photos and formulas included)...", max_entries=20)
-def offline_file(game_id: str, game_json: str) -> bytes:
-    return game_page(game_id, student_copy(json.loads(game_json)), offline=True).encode("utf-8")
+def offline_file(game_id: str, game_json: str, player: str = "") -> bytes:
+    return game_page(game_id, student_copy(json.loads(game_json)), offline=True, player=player).encode("utf-8")
 
 
 def tex(text) -> str:
@@ -1026,9 +1026,10 @@ else:
             st.markdown(f"**{rank_message(board, me, 'score')}**")
             st.markdown(board_html(board, me, "score", "pts", sub=lambda r: f"{r['plays']} play(s)"), unsafe_allow_html=True)
             with st.expander("Play without internet"):
-                st.markdown("Download this game to play it offline (for example at home). "
-                            "Offline scores are not added to the leaderboard.")
-                st.download_button("Download for offline play", data=offline_file(gid, json.dumps(g["data"], sort_keys=True)),
+                st.markdown("Download this game to play it offline (for example at home). It uses your name. "
+                            "At the end, click **Save my results file**, then upload it in **Join a game** "
+                            "when you are back online to add your score.")
+                st.download_button("Download for offline play", data=offline_file(gid, json.dumps(g["data"], sort_keys=True), user["name"]),
                                    file_name=offline_file_name(g["data"]), mime="text/html")
 
     elif view == "boards":

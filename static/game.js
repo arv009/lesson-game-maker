@@ -475,7 +475,9 @@ function start() {
   const teamInputs = TEAM_MODE
     ? `<div class="teams-setup"><h3>Name your teams</h3>${Array.from({length: G.num_teams || 2}, (_, i) =>
         `<input class="team-name" value="Team ${i + 1}" maxlength="20">`).join('')}</div>`
-    : `<div class="teams-setup"><h3>Enter your name, hero</h3><input class="team-name" value="${esc(window.PLAYER_NAME || '')}" placeholder="Your name" maxlength="20" ${window.PLAYER_NAME ? 'readonly' : ''}></div>`;
+    : window.PLAYER_NAME  // signed-in students play under their account name, so the leaderboards show who they are
+      ? `<div class="teams-setup player-hello"><h3>Ready, <b>${esc(window.PLAYER_NAME)}</b>?</h3></div>`
+      : `<div class="teams-setup"><h3>Enter your name, hero</h3><input class="team-name" placeholder="Your name" maxlength="20"></div>`;
   screen(`
     <div class="hero">${photo(G.image, 'cover')}
       <div class="hero-text"><div class="kicker">A ${esc(G.subject)} story for ${esc(G.grade_level)}</div>
@@ -486,7 +488,7 @@ function start() {
       <ul>${G.learning_objectives.map(o => `<li>${esc(o)}</li>`).join('')}</ul></div>
     <div class="rules"><span>${ICON.star} Learn, then prove it</span><span>${ICON.bolt} Fast answers earn bonus points</span>
       <span>${ICON.flame} Streak combos</span><span>${ICON.check} Missed it? Your guide re-teaches and you try again</span></div>
-    ${saved ? `<div class="resume-box"><h3>Welcome back${saved.teams?.[0] && !TEAM_MODE ? ', ' + esc(saved.teams[0].name) : ''}!</h3>
+    ${saved ? `<div class="resume-box"><h3>Welcome back${window.PLAYER_NAME ? ', ' + esc(window.PLAYER_NAME) : saved.teams?.[0] && !TEAM_MODE ? ', ' + esc(saved.teams[0].name) : ''}!</h3>
       <p>You finished Chapter ${saved.chapter} of ${CHAPTERS.length}${saved.teams?.[0] ? ` with <b>${saved.teams[0].score}</b> points` : ''}.
       Your progress is saved.</p>
       <button class="btn primary big" id="resume">${saved.chapter < CHAPTERS.length ? `Continue from Chapter ${saved.chapter + 1}` : 'Continue to the field journal'}</button>
@@ -501,14 +503,19 @@ function start() {
   });
   lastLine = {text: `${G.title}. ${G.story_intro} ${G.guide ? GUIDE.name + ' says: ' + GUIDE.greeting : ''}`, opts: {}};
   if (saved) {
-    document.getElementById('resume').onclick = () => { sfx.click(); Focus.enter(); restore(saved); showChapter(saved.chapter); };
+    document.getElementById('resume').onclick = () => {
+      sfx.click(); Focus.enter(); restore(saved);
+      if (window.PLAYER_NAME && state.teams?.[0]) { state.teams[0].name = window.PLAYER_NAME; renderScores(); }
+      showChapter(saved.chapter);
+    };
     document.getElementById('restart').onclick = () => { saveProgress(null); start(); };
     return;
   }
   document.getElementById('go').onclick = () => {
     Focus.enter();
-    state.teams = [...document.querySelectorAll('.team-name')].map((i, n) =>
-      ({name: i.value.trim() || (TEAM_MODE ? `Team ${n + 1}` : 'Hero'), score: 0}));
+    state.teams = window.PLAYER_NAME ? [{name: window.PLAYER_NAME, score: 0}]
+      : [...document.querySelectorAll('.team-name')].map((i, n) =>
+        ({name: i.value.trim() || (TEAM_MODE ? `Team ${n + 1}` : 'Hero'), score: 0}));
     sfx.click();
     showChapter(0);
   };

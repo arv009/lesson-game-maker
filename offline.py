@@ -83,8 +83,9 @@ def _embed_images(game: dict) -> dict:
     return game
 
 
-def game_page(game_id: str, game: dict, offline: bool = False) -> str:
-    """The full HTML page for a game. offline=True makes a single file that needs no internet."""
+def game_page(game_id: str, game: dict, offline: bool = False, player: str = "") -> str:
+    """The full HTML page for a game. offline=True makes a single file that needs no internet.
+    player: the signed-in student's name, so the game uses it instead of asking for one."""
     css = (BASE / "static" / "style.css").read_text()
     js = (BASE / "static" / "game.js").read_text()
     if offline:
@@ -115,7 +116,7 @@ def game_page(game_id: str, game: dict, offline: bool = False) -> str:
 <main id="stage" class="stage"></main>
 <canvas id="confetti"></canvas>
 <script id="game-data" type="application/json">{data}</script>
-<script>window.GAME_ID = {json.dumps(game_id)}; window.LOCAL_SCORES = true; window.OFFLINE_FILE = {json.dumps(offline)};</script>
+<script>window.GAME_ID = {json.dumps(game_id)}; window.LOCAL_SCORES = true; window.OFFLINE_FILE = {json.dumps(offline)};{f" window.PLAYER_NAME = {json.dumps(player).replace('<', chr(92) + 'u003c')};" if player else ""}</script>
 <script>{js}</script>
 </body></html>"""
 
