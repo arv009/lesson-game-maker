@@ -33,8 +33,10 @@ Philippines where the student is the hero and a guide character teaches them one
 - **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,
   Tikbalang, Kapre, Bakunawa, Sigbin, Nuno sa Punso), drawn in the game and written to be spooky but kid-friendly.
 - **Profile photos and levels**: students and teachers upload their own photo (their initials show
-  until they do), shown on leaderboards, the player card and the dashboard. Students earn XP from their
-  best score in each game and climb from Level 1 to Level 20, with a new title every two levels.
+  until they do), shown on leaderboards, the player card and the dashboard. Students earn total points
+  (XP) from their best score in each game and climb from Level 1 to Level 20, with a new title every two
+  levels. Each level takes a little longer: level 2 at 6,000 points (about 2 chapters), level 3 at
+  17,000 (about one game), level 10 at 162,000 (about 9 games) and level 20 at 497,000 (about 28 games).
 - **Forgot password**: students have no email, so a student who forgets asks their teacher. In
   **My sections**, the teacher picks the student (only students in their own sections) and clicks Reset
   to get a temporary password. It works for 24 hours; the student must choose a new one when they log in

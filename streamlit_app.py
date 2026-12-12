@@ -1130,7 +1130,7 @@ else:
         <div class="who"><b>{escape(user['name'])}</b><div>Level {lvl['level']} {lvl['title']}</div>
           {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
-          <div style="font-size:.8rem">{xp:,} XP. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} XP to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>
+          <div style="font-size:.8rem">{xp:,} total points. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} more points to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>
         <div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
         <div class="stat"><b>{len(joined_games)}</b><span>games</span></div>
         <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div>"""

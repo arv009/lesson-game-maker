@@ -870,12 +870,17 @@ LEVEL_TITLES = ["Rookie", "Explorer", "Problem Solver", "Number Ninja", "Pattern
 
 
 def level_start(level: int) -> int:
-    """XP needed to reach a level: 0, 300, 900, 1800, 3000 ... 57,000 for level 20."""
-    return 150 * level * (level - 1)
+    """Total points needed to reach a level: 0, 6,000, 17,000, 31,000, 48,000 ... about 497,000 for level 20.
+    A chapter gives about 3,000 points and a whole game about 15,000-20,000, so level 2 comes after about
+    2 chapters, level 3 after about one game, level 10 after about 9 games and level 20 after about
+    28 games (a school year of games). Each level takes a little longer than the one before."""
+    if level <= 1:
+        return 0
+    return int(round(6000 * (level - 1) ** 1.5 / 500)) * 500
 
 
 def level_info(xp: int) -> dict:
-    """Levels 1 to 20. One game usually gives 1,500 to 4,000 XP, so level 20 takes about 20 games."""
+    """Levels 1 to 20 from a student's total points (see level_start)."""
     level = 1
     while level < MAX_LEVEL and level_start(level + 1) <= xp:
         level += 1
