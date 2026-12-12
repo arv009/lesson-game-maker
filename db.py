@@ -121,6 +121,9 @@ def _create_tables() -> None:
         c.execute(text("""CREATE TABLE IF NOT EXISTS ai_usage (
             teacher_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL,
             PRIMARY KEY (teacher_id, day, kind))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS chapter_points (
+            student_id TEXT NOT NULL, game_id TEXT NOT NULL, score INTEGER NOT NULL, correct INTEGER NOT NULL,
+            answered INTEGER NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (student_id, game_id))"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
             student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
             PRIMARY KEY (student_id, game_id))"""))
@@ -169,7 +172,7 @@ def delete_account(user_id: str) -> None:
             delete_game(g["id"])
         for table in ("section_members", "sections", "dropped"):
             _run(f"DELETE FROM {table} WHERE teacher_id = :id", id=user_id)
-    for table in ("progress", "quiz_results", "answers", "attempts", "joins", "section_members", "dropped"):
+    for table in ("progress", "chapter_points", "quiz_results", "answers", "attempts", "joins", "section_members", "dropped"):
         _run(f"DELETE FROM {table} WHERE student_id = :id", id=user_id)
     _run("DELETE FROM users WHERE id = :id", id=user_id)
 
@@ -403,7 +406,7 @@ def set_lockdown(game_id: str, mode: str, exempt: list[str]) -> None:
 
 
 def delete_game(game_id: str) -> None:
-    for table, col in (("progress", "game_id"), ("quiz_results", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
+    for table, col in (("progress", "game_id"), ("chapter_points", "game_id"), ("quiz_results", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
@@ -678,13 +681,36 @@ def student_sections(student_id: str) -> list[dict]:
 
 # ------------------------------------------------------------------ save and continue
 def save_progress(game_id: str, student_id: str, data: dict | None) -> None:
-    """Where a student stopped in a game (after a chapter). None clears it."""
+    """Where a student stopped in a game (after a chapter). None clears it.
+    The points earned so far also count on the leaderboards right away (see save_chapter_points)."""
+    if data:
+        save_chapter_points(game_id, student_id, data)
     _run("DELETE FROM progress WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
     if data:
         raw = json.dumps(data, ensure_ascii=False)
         if len(raw) < 400_000:
             _run("INSERT INTO progress (student_id, game_id, data, updated) VALUES (:s, :g, :d, :t)",
                  s=student_id, g=game_id, d=raw, t=int(time.time()))
+
+
+def save_chapter_points(game_id: str, student_id: str, data: dict) -> int:
+    """Keeps a student's points after each chapter, so they show on the leaderboards before the game is
+    finished. The score is checked like a finished result, and only a higher one replaces the saved one."""
+    if not isinstance(data, dict):
+        return 0
+    teams = data.get("teams") if isinstance(data.get("teams"), list) else []
+    game = get_game(game_id)
+    r = check_result(game["data"] if game else {}, {"score": (teams[0] or {}).get("score", 0) if teams else 0,
+                                                     "answers": data.get("log"), "answered": data.get("answered"),
+                                                     "correct": data.get("correct")})
+    old = _rows("SELECT score FROM chapter_points WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
+    if r["score"] <= 0 or (old and old[0]["score"] >= r["score"]):
+        return old[0]["score"] if old else 0
+    _run("DELETE FROM chapter_points WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
+    _run("INSERT INTO chapter_points (student_id, game_id, score, correct, answered, updated) "
+         "VALUES (:s, :g, :sc, :c, :a, :t)", s=student_id, g=game_id, sc=r["score"], c=r["correct"],
+         a=r["answered"], t=int(time.time()))
+    return r["score"]
 
 
 def get_progress(game_id: str, student_id: str) -> dict | None:
@@ -724,49 +750,75 @@ def teacher_answers(teacher_id: str) -> list[dict]:
 
 
 # ------------------------------------------------------------------ leaderboards and progress
-def game_leaderboard(game_id: str, limit: int = 50) -> list[dict]:
-    """Best score of each student in one game, highest first."""
+def section_ids(section_id: str | None) -> set[str] | None:
+    """The students in a section (None = no filter)."""
+    if not section_id:
+        return None
+    return {r["student_id"] for r in _rows("SELECT student_id FROM section_members WHERE section_id = :s", s=section_id)}
+
+
+def game_leaderboard(game_id: str, limit: int = 50, section_id: str | None = None) -> list[dict]:
+    """Points of each student in one game, highest first: the best finished score, or the points after the
+    last chapter they finished if they have not finished the game yet (or that is higher)."""
     rows = _rows("""SELECT u.id AS student_id, u.name, u.photo, a.score, a.correct, a.answered, a.stars, a.created,
                 (SELECT COUNT(*) FROM attempts x WHERE x.game_id = a.game_id AND x.student_id = a.student_id) AS plays
             FROM attempts a JOIN users u ON u.id = a.student_id
             WHERE a.game_id = :g AND a.score = (SELECT MAX(score) FROM attempts b
                                                  WHERE b.game_id = a.game_id AND b.student_id = a.student_id)
             ORDER BY a.score DESC, a.created ASC""", g=game_id)
-    seen, out = set(), []
+    best: dict[str, dict] = {}
     for r in rows:  # ties on the same best score: keep the first
-        if r["student_id"] not in seen:
-            seen.add(r["student_id"])
-            out.append(r)
-    return out[:limit]
+        if r["student_id"] not in best:
+            best[r["student_id"]] = {**r, "playing": False}
+    for r in _rows("""SELECT u.id AS student_id, u.name, u.photo, p.score, p.correct, p.answered, p.updated
+            FROM chapter_points p JOIN users u ON u.id = p.student_id WHERE p.game_id = :g""", g=game_id):
+        had = best.get(r["student_id"])
+        if not had or r["score"] > had["score"]:
+            best[r["student_id"]] = {"student_id": r["student_id"], "name": r["name"], "photo": r["photo"],
+                                     "score": r["score"], "correct": r["correct"], "answered": r["answered"],
+                                     "stars": 0, "created": r["updated"], "plays": had["plays"] if had else 0,
+                                     "playing": True}
+    keep = section_ids(section_id)
+    out = [r for r in best.values() if keep is None or r["student_id"] in keep]
+    return sorted(out, key=lambda r: (-r["score"], r["created"]))[:limit]
+
+
+def _best_points(where: str, **params) -> dict[tuple[str, str], int]:
+    """(student, game) -> points in that game: the best finished score, or the chapter points if higher.
+    `where` filters with a (the score row) and g (its game)."""
+    best: dict[tuple[str, str], int] = {}
+    for table in ("attempts", "chapter_points"):
+        for r in _rows(f"""SELECT a.student_id, a.game_id, MAX(a.score) AS best FROM {table} a
+                JOIN games g ON g.id = a.game_id WHERE {where} GROUP BY a.student_id, a.game_id""", **params):
+            k = (r["student_id"], r["game_id"])
+            best[k] = max(best.get(k, 0), int(r["best"]))
+    return best
 
 
 def xp_of(student_id: str, teacher_id: str | None = None) -> int:
-    """XP = the sum of a student's best score in each game (optionally only one teacher's games)."""
-    rows = _rows("""SELECT a.game_id, MAX(a.score) AS best FROM attempts a JOIN games g ON g.id = a.game_id
-            WHERE a.student_id = :s GROUP BY a.game_id""" if teacher_id is None else
-                 """SELECT a.game_id, MAX(a.score) AS best FROM attempts a JOIN games g ON g.id = a.game_id
-            WHERE a.student_id = :s AND g.teacher_id = :t GROUP BY a.game_id""", s=student_id, t=teacher_id)
-    return sum(int(r["best"]) for r in rows)
+    """XP (total points) = the sum of a student's points in each game (optionally only one teacher's games)."""
+    where = "a.student_id = :s" + ("" if teacher_id is None else " AND g.teacher_id = :t")
+    return sum(_best_points(where, s=student_id, t=teacher_id).values())
 
 
-def class_ranking(teacher_id: str | None) -> list[dict]:
-    """Every student who played this teacher's games, ranked by XP from those games."""
-    rows = _rows("""SELECT a.student_id, u.name, a.game_id, MAX(a.score) AS best FROM attempts a
-            JOIN games g ON g.id = a.game_id JOIN users u ON u.id = a.student_id
-            WHERE """ + ("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t") +
-                 " GROUP BY a.student_id, u.name, a.game_id", t=teacher_id)
+def class_ranking(teacher_id: str | None, section_id: str | None = None) -> list[dict]:
+    """Every student who played this teacher's games, ranked by total points from those games.
+    With section_id, only the students in that section."""
+    best = _best_points("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t", t=teacher_id)
+    keep = section_ids(section_id)
     totals: dict[str, dict] = {}
-    for r in rows:
-        t = totals.setdefault(r["student_id"], {"student_id": r["student_id"], "name": r["name"],
-                                                     "photo": "", "xp": 0, "games": 0})
-        t["xp"] += int(r["best"])
+    for (sid, _), pts in best.items():
+        if keep is not None and sid not in keep:
+            continue
+        t = totals.setdefault(sid, {"student_id": sid, "name": "", "photo": "", "xp": 0, "games": 0})
+        t["xp"] += pts
         t["games"] += 1
-    if totals:  # photos looked up once per student, not once per game
+    if totals:  # names and photos looked up once per student, not once per game
         with engine().connect() as c:
-            q = text("SELECT id, photo FROM users WHERE id IN :ids").bindparams(bindparam("ids", expanding=True))
+            q = text("SELECT id, name, photo FROM users WHERE id IN :ids").bindparams(bindparam("ids", expanding=True))
             for r in c.execute(q, {"ids": list(totals)}):
-                totals[r.id]["photo"] = r.photo or ""
-    return sorted(totals.values(), key=lambda t: -t["xp"])
+                totals[r.id]["name"], totals[r.id]["photo"] = r.name, r.photo or ""
+    return sorted((t for t in totals.values() if t["name"]), key=lambda t: -t["xp"])
 
 
 def student_attempts(student_id: str) -> list[dict]:

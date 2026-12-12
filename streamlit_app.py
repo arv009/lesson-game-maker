@@ -206,6 +206,29 @@ def level_text(xp: int) -> str:
     return f"Level {info['level']} {info['title']}"
 
 
+def play_text(r: dict) -> str:
+    """Under a name on a game leaderboard: still playing (points after the last chapter) or plays so far."""
+    if r.get("playing"):
+        return "playing now" + (f", {r['plays']} play(s) before" if r.get("plays") else "")
+    return f"{r['plays']} play(s)"
+
+
+def section_pick(key: str, sections: list[dict], mine: str | None = None) -> str | None:
+    """Radio to show the whole class or one section. Returns the section id, or None for all sections.
+    For a student, `mine` is their own section, which comes first."""
+    if not sections:
+        return None
+    if mine:
+        own = next((x for x in sections if x["id"] == mine), None)
+        if not own:
+            return None
+        opts, names = [mine, None], {mine: f"My section ({own['name']})", None: "All sections"}
+    else:
+        opts = [None] + [x["id"] for x in sections]
+        names = {None: "All sections", **{x["id"]: x["name"] for x in sections}}
+    return st.radio("Show", opts, format_func=names.get, horizontal=True, key=key, label_visibility="collapsed")
+
+
 # ---------------------------------------------------------------- style
 st.markdown("""<style>
 .block-container { padding-top: 2rem; max-width: 1100px; }
@@ -910,8 +933,10 @@ if user["role"] == "teacher":
         tabs = st.tabs(["Leaderboard", "Student results", "Class ranking", "Preview the game",
                         "Answer key", "Offline file", "Stay-in-game rules", "Delete"])
         with tabs[0]:
-            st.markdown(board_html(db.game_leaderboard(gid), None, "score", "pts",
-                                   sub=lambda r: f"{r['plays']} play(s), "
+            st.caption("Points count after every chapter, so students who are still playing are on the board too.")
+            sec = section_pick(f"lb-sec-{gid}", db.teacher_sections(user["id"]))
+            st.markdown(board_html(db.game_leaderboard(gid, section_id=sec), None, "score", "pts",
+                                   sub=lambda r: f"{play_text(r)}, "
                                                  f"{round(100 * r['correct'] / r['answered']) if r['answered'] else 0}% correct"),
                         unsafe_allow_html=True)
         with tabs[1]:
@@ -920,8 +945,9 @@ if user["role"] == "teacher":
             else:
                 st.info("No one has finished this game yet.")
         with tabs[2]:
-            st.caption("All your students, ranked by XP from all of your games.")
-            st.markdown(board_html(db.class_ranking(user["id"]), None, "xp", "XP",
+            st.caption("Total points: each student's points from all of your games added together.")
+            sec = section_pick(f"rank-sec-{gid}", db.teacher_sections(user["id"]))
+            st.markdown(board_html(db.class_ranking(user["id"], sec), None, "xp", "pts",
                                    sub=lambda r: f"{level_text(r['xp'])}, {r['games']} game(s)"), unsafe_allow_html=True)
         with tabs[3]:
             st.caption("Try your game. Your scores here are not saved.")
@@ -1037,10 +1063,12 @@ else:
             elif isinstance(result, dict) and result.get("run") and db.record_attempt(gid, me, result):
                 db.save_progress(gid, me, None)
                 st.toast(f"Score saved: {int(result.get('score', 0)):,} points!")
-            board = visible_board(db.game_leaderboard(gid), gid, me)
             st.subheader("Leaderboard" if gid != SAMPLE_ID else "Your best score (practice game)")
+            my_sec = next((x for x in db.student_sections(me) if x["teacher_id"] == g["teacher_id"]), None)
+            sec = section_pick(f"s-lb-{gid}", [my_sec], my_sec["id"]) if my_sec and gid != SAMPLE_ID else None
+            board = visible_board(db.game_leaderboard(gid, section_id=sec), gid, me)
             st.markdown(f"**{rank_message(board, me, 'score')}**")
-            st.markdown(board_html(board, me, "score", "pts", sub=lambda r: f"{r['plays']} play(s)"), unsafe_allow_html=True)
+            st.markdown(board_html(board, me, "score", "pts", sub=play_text), unsafe_allow_html=True)
             with st.expander("Play without internet"):
                 st.markdown("Download this game to play it offline (for example at home). It uses your name. "
                             "At the end, click **Save my results file**, then upload it in **Join a game** "
@@ -1053,18 +1081,33 @@ else:
         for g in joined_games:
             if g["teacher_id"] not in teachers:
                 teachers.append(g["teacher_id"])
+        total = db.xp_of(me)
+        st.metric("All my points", f"{total:,}", help="Your points from every game added together "
+                  "(your best in each game, counted after every chapter).")
+        my_secs = {x["teacher_id"]: x for x in db.student_sections(me)}
         for t in teachers:
+            if not t:  # the practice game is shared by every school: only your own points
+                ranking = [r for r in db.class_ranking(None) if r["student_id"] == me]
+                st.subheader("Your practice game points")
+                st.markdown(board_html(ranking, me, "xp", "pts"), unsafe_allow_html=True)
+                continue
+            sec = my_secs.get(t)
+            if sec:
+                st.subheader(f"Total points: {sec['name']}")
+                ranking = db.class_ranking(t, sec["id"])
+                st.markdown(f"**{rank_message(ranking, me, 'xp', 'points')}**")
+                st.markdown(board_html(ranking, me, "xp", "pts", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
             ranking = db.class_ranking(t)
-            if not t:  # the practice game is shared by every school: only your own XP
-                ranking = [r for r in ranking if r["student_id"] == me]
-            st.subheader("Class ranking" if t else "Your practice game XP")
-            st.markdown(f"**{rank_message(ranking, me, 'xp', 'XP')}**")
-            st.markdown(board_html(ranking, me, "xp", "XP", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
+            st.subheader("Total points: all sections" if sec else "Total points: class ranking")
+            st.markdown(f"**{rank_message(ranking, me, 'xp', 'points')}**")
+            st.markdown(board_html(ranking, me, "xp", "pts", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
         st.subheader("Game leaderboards")
         for g in joined_games:
             with st.expander(g["title"]):
-                st.markdown(board_html(visible_board(db.game_leaderboard(g["id"]), g["id"], me), me, "score", "pts"),
-                            unsafe_allow_html=True)
+                sec = my_secs.get(g["teacher_id"]) if g["id"] != SAMPLE_ID else None
+                pick = section_pick(f"b-lb-{g['id']}", [sec], sec["id"]) if sec else None
+                st.markdown(board_html(visible_board(db.game_leaderboard(g["id"], section_id=pick), g["id"], me), me,
+                                       "score", "pts", sub=play_text), unsafe_allow_html=True)
 
 
     else:  # trophies

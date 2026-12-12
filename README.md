@@ -11,6 +11,12 @@ Philippines where the student is the hero and a guide character teaches them one
 - **Built to compete**: a leaderboard for every game, a class ranking, XP and levels (Rookie to
   Grandmaster), a trophy case of badges, and a daily play streak. Teachers see every student's
   plays, best score and accuracy, and can open or close a game.
+- **Points count after every chapter**: a student's points are added to the leaderboards each time they
+  finish a chapter, not only at the end of the game (shown as "playing now"). The points are checked
+  like a finished score, and a lower score never replaces a higher one. Leaderboards:
+  - **Per game**: all sections together, or one section (many sections can play the same game).
+  - **Per section**: total points from all of the teacher's games, for one section or all sections.
+  - **All my points**: each student's total from every game they played.
 - **A learning module, self-paced**: each chapter teaches with story, lessons and practice questions
   (a wrong answer makes the guide re-teach), then ends with a **chapter quiz** (5, 7 or 10 questions, no
   hints, no re-teaching). Below the passing score (the teacher picks it, e.g. 75%), the student reviews the
