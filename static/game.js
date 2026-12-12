@@ -848,6 +848,25 @@ function playBeat(ci, bi) {
 const MODULE = Object.assign({pass_mark: 75, must_pass: true}, G.module || {});
 state.quizzes = [];  // {kind, chapter, attempt, correct, total, pct, passed}
 
+// Typing a word or definition is slow for many students, so a quiz never asks for one:
+// a typed-word question becomes multiple choice, with wrong options taken from the lesson's own math words.
+function wordChoices(q, ci) {
+  if (q.type !== 'fill_blank' || !/[A-Za-z]/.test(q.answer || '')) return q;
+  const norm = t => String(t || '').trim().toLowerCase();
+  const words = list => list.map(t => String(t || '').trim()).filter(t => t && t.length <= 40 && /[A-Za-z]/.test(t) && !/[\d\\=]/.test(t) && norm(t) !== norm(q.answer));
+  const chapterWords = C => [...C.beats.map(b => b.key_term), ...C.beats.filter(b => b.question_type === 'fill_blank').map(b => b.answer),
+    ...(C.quiz || []).filter(x => x.type === 'fill_blank').map(x => x.answer)];
+  const near = ci === null || ci === undefined ? [] : words(chapterWords(CHAPTERS[ci]));
+  const far = words([...CHAPTERS.flatMap(chapterWords), ...(G.final_quiz || []).filter(x => x.type === 'fill_blank').map(x => x.answer),
+    ...(G.matching_round || []).map(m => m.left || m.term || '').filter(t => /^[A-Za-z][A-Za-z\s-]*$/.test(t))]);
+  const pick = [];
+  for (const t of [...shuffle(near), ...shuffle(far)]) if (pick.length < 3 && !pick.some(p => norm(p) === norm(t))) pick.push(t);
+  if (pick.length < 2) return q;  // not enough math words in this game to make fair options
+  const lower = /^[a-z]/.test(q.answer.trim());  // same capital letters as the answer, so case never gives it away
+  pick.forEach((t, i) => { pick[i] = (lower ? t[0].toLowerCase() : t[0].toUpperCase()) + t.slice(1); });
+  return {...q, type: 'multiple_choice', choices: shuffle([q.answer.trim(), ...pick]), answer: q.answer.trim()};
+}
+
 function quizIntro(ci, attempt) {
   const final = ci === null, C = final ? null : CHAPTERS[ci];
   const list = final ? G.final_quiz : C.quiz;
@@ -868,7 +887,7 @@ function quizIntro(ci, attempt) {
   narrate(`${final ? 'Final quiz.' : `Chapter ${ci + 1} quiz.`} ${list.length} questions. You need ${MODULE.pass_mark} percent to pass.`);
   byId('startquiz').onclick = () => {
     sfx.click();
-    const qs = (attempt > 1 ? shuffle(list) : list).map(q => ({...q,
+    const qs = (attempt > 1 ? shuffle(list) : list).map(q => ({...wordChoices(q, final ? null : ci),
       skill: q.skill || (final ? 'Final quiz' : chTitle(C))}));
     const run = {correct: 0};
     Lockdown.quiz(ci, attempt);

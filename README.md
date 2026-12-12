@@ -16,6 +16,9 @@ Philippines where the student is the hero and a guide character teaches them one
   hints, no re-teaching). Below the passing score (the teacher picks it, e.g. 75%), the student reviews the
   chapter's lessons and retakes the quiz; the teacher decides whether passing is needed to unlock the next
   chapter. A **final quiz** (10, 15 or 20 questions) covers the whole lesson before the boss battle.
+  Quizzes never ask students to type a word or definition: those questions are multiple choice, with
+  the wrong options taken from the lesson's own math words (older games are changed when played).
+  Number answers are still typed.
   Only questions are timed: 30 seconds to 6 minutes each, by difficulty.
 - **Set in Moncada, Tarlac**: the default story settings use researched facts about the town (its 37
   barangays, Luis Morales Park, the public market, the Kamote Festival, Puto Moncada, palay and kamote

@@ -422,7 +422,9 @@ Other rules:
   - chapter.quiz: EXACTLY the requested number of questions per chapter (or [] if 0). They test only
     that chapter's lessons, go from easy to harder, and use NEW numbers and situations (not copied from
     the chapter's question beats). Mix the types: multiple_choice, true_false, number (number answers
-    like 12, 0.5 or 3/4), and fill_blank for a math word.
+    like 12, 0.5 or 3/4). A question whose answer is a word, term or definition is ALWAYS
+    multiple_choice (4 choices, the wrong ones other math words from the lesson), never fill_blank:
+    many students type slowly. fill_blank is never used in quizzes.
   - final_quiz: EXACTLY the requested number of questions (or [] if 0), covering every chapter in
     proportion, easy to harder, with new numbers. It works like a post-test for the whole module.
   - Every quiz question: set skill to the key term or idea it tests (copy the lesson's key_term), set
@@ -498,6 +500,32 @@ def _fix_visual(beat: dict):
     return v if ok else {**v, "kind": "steps"}
 
 
+def _word_choices(q: dict, game: dict) -> None:
+    """Typing a word is slow for many students, so a quiz question with a word answer becomes multiple
+    choice. The wrong options are other math words from the same game."""
+    ans = q["answer"].strip()
+    if q["type"] != "fill_blank" or not re.search(r"[A-Za-z]", ans):
+        return
+    words = [b["key_term"] for ch in game["chapters"] for b in ch["beats"]]
+    words += [p["term"] for p in game.get("matching_round", [])]
+    words += [x["answer"] for ch in game["chapters"] for x in ch["quiz"] if x["type"] == "fill_blank"]
+    pick = []
+    for w in words:
+        w = (w or "").strip()
+        if w and len(w) <= 40 and re.search(r"[A-Za-z]", w) and not re.search(r"[\d\\=]", w) and w.lower() != ans.lower() and w.lower() not in (p.lower() for p in pick):
+            pick.append(w)
+    if len(pick) < 2:
+        return
+    seed = sum(map(ord, q["question"]))  # steady order, so the same game always shows the same options
+    pick = [pick[(seed + i * 7) % len(pick)] for i in range(len(pick))]
+    pick = list(dict.fromkeys(pick))[:3]
+    lower = ans[:1].islower()  # same capital letters as the answer, so case never gives it away
+    pick = [(w[:1].lower() if lower else w[:1].upper()) + w[1:] for w in pick]
+    choices = pick + [ans]
+    k = seed % len(choices)
+    q.update(type="multiple_choice", answer=ans, choices=choices[k:] + choices[:k])
+
+
 def _validate_game(text: str) -> dict:
     game = Game.model_validate_json(_extract_json(text)).model_dump()
     c = (game["boss"].get("creature") or "").strip().lower().replace(" sa punso", "").replace("-", "")
@@ -520,6 +548,8 @@ def _validate_game(text: str) -> dict:
     groups += [(f"Chapter {n} quiz question", ch["quiz"]) for n, ch in enumerate(game["chapters"], 1)]
     for where, items in groups:
         for c in items:
+            if where != "Boss question":
+                _word_choices(c, game)
             if c["time_limit"]:
                 c["time_limit"] = max(30, min(360, int(c["time_limit"])))
             if c["type"] in ("multiple_choice", "true_false") and c["answer"] not in c["choices"]:
