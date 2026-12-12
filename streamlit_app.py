@@ -322,6 +322,10 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .xpbar div { height: 100%; background: linear-gradient(90deg, #facc15, #f97316); border-radius: 999px; }
 .st-key-pcard { background: linear-gradient(135deg, #0b1f4d, #002a80); border-radius: 16px; padding: 1rem 1.2rem; margin-bottom: .6rem; }
 .st-key-pcard .player-card { background: none; padding: 0; margin: 0; border-radius: 0; }
+.st-key-pcard [data-testid="stColumn"]:last-child { padding-left: 1rem; }  /* room between the counts and the buttons */
+@media (max-width: 640px) {  /* phone: the buttons stack under the counts */
+  .st-key-pcard [data-testid="stColumn"]:last-child { padding-left: 0; padding-top: 1.6rem; }
+}
 .st-key-pcard .stButton button { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.45); white-space: nowrap; }
 .st-key-pcard .stButton button:hover { background: rgba(255,255,255,.24); color: #fff; border-color: #fff; }
 .st-key-pcard .stButton button[kind="primary"] { background: #F9423A; border-color: #F9423A; }
