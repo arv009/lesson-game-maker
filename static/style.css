@@ -435,3 +435,17 @@ html.focus-mode { background: #0b1f4d; }
 .mz-tile.reveal { background: #facc15; border-radius: 6px; }
 .maze .coins { left: 50%; top: 4px; transform: translateX(-50%); font-size: .85rem; padding: .1em .6em; }
 .pad4 { padding: 0 .3em; } .pad4 .btn { min-width: 0; flex: 1 1 0; max-width: 120px; }
+
+/* ---------- lockdown: stay in the game ---------- */
+html.lockdown #stage, html.lockdown #stage * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.lockdown #stage input, html.lockdown #stage textarea { -webkit-user-select: text; user-select: text; }
+html.lockdown #stage img { pointer-events: none; }
+html.privacy-blur #stage { filter: blur(14px); transition: filter .1s; }
+.lockdown-note { text-align: center; padding: 1em .5em; }
+.lockdown-note .medal { background: #F9423A; color: #fff; }
+.lockdown-note p { max-width: 520px; margin: .6em auto; }
+@media print {
+  html.lockdown body * { visibility: hidden !important; }
+  html.lockdown body::after { content: 'Printing is turned off during the game.'; visibility: visible; display: block; padding: 2em; font: 700 20px Arial, sans-serif; }
+}
+.lockdown-note .medal svg { fill: #fff; }

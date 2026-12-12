@@ -95,6 +95,15 @@ Philippines where the student is the hero and a guide character teaches them one
   when it fits the lesson. Every type records answers for the dashboard and works offline.
 - **Progress percentage** while the game is being made, so nobody is left staring at a spinner.
 - A field journal review, a boss battle, the story's ending and the big ideas with formulas.
+- **Lockdown (stay in the game)**: while a student plays a chapter (or the field journal, boss and
+  final quiz), switching tabs or apps, leaving full screen, or pressing a screenshot key restarts
+  that part, with points put back to where they were when it began. Selecting, copying,
+  right-click and printing are turned off, and the questions blur while the game window is not in
+  focus. The dashboard's "Left the game" column shows how many times each student left.
+  A web page cannot fully block screenshots: phones take them at the system level and a second
+  phone can photograph the screen, so this makes cheating harder, not impossible. Lockdown is off
+  in Teams and Whole class modes, where the teacher drives one projected screen. iPhones do not
+  allow full screen for web pages, so there only the tab and app rule applies.
 - **Offline play**: "Download for offline play" saves the whole game as one HTML file (story,
   arcade games, formulas and photos included). Share it by USB, Bluetooth, Messenger or SHAREit;
   students open it in a browser and play with no internet. Scores are kept on each device until

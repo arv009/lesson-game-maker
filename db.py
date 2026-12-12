@@ -64,6 +64,8 @@ def _add_missing_columns() -> None:
         att_cols = {c["name"] for c in inspect(_engine).get_columns("attempts")}
         if "offline" not in att_cols:
             c.execute(text("ALTER TABLE attempts ADD COLUMN offline INTEGER NOT NULL DEFAULT 0"))
+        if "left_game" not in att_cols:  # times the student left the tab or full screen mid-chapter
+            c.execute(text("ALTER TABLE attempts ADD COLUMN left_game INTEGER NOT NULL DEFAULT 0"))
         if "quiz" not in have:
             c.execute(text("ALTER TABLE answers ADD COLUMN quiz TEXT NOT NULL DEFAULT ''"))
         if "quiz_try" not in have:
@@ -86,7 +88,8 @@ def _create_tables() -> None:
             id TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
             score INTEGER NOT NULL, correct INTEGER NOT NULL, answered INTEGER NOT NULL,
             best_streak INTEGER NOT NULL, stars INTEGER NOT NULL, boss INTEGER NOT NULL,
-            hints INTEGER NOT NULL, created BIGINT NOT NULL, offline INTEGER NOT NULL DEFAULT 0)"""))
+            hints INTEGER NOT NULL, created BIGINT NOT NULL, offline INTEGER NOT NULL DEFAULT 0,
+            left_game INTEGER NOT NULL DEFAULT 0)"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS answers (
             id TEXT PRIMARY KEY, run_id TEXT NOT NULL, game_id TEXT NOT NULL, student_id TEXT NOT NULL,
             chapter INTEGER, boss INTEGER NOT NULL, retry INTEGER NOT NULL, skill TEXT NOT NULL,
@@ -322,11 +325,13 @@ def record_attempt(game_id: str, student_id: str, r: dict, offline: bool = False
     if not run_id or _rows("SELECT id FROM attempts WHERE run_id = :r", r=run_id):
         return False
     _run("INSERT INTO attempts (id, run_id, game_id, student_id, score, correct, answered, best_streak, "
-         "stars, boss, hints, created, offline) VALUES (:id, :run, :g, :s, :score, :c, :a, :bs, :st, :b, :h, :t, :off)",
+         "stars, boss, hints, created, offline, left_game) "
+         "VALUES (:id, :run, :g, :s, :score, :c, :a, :bs, :st, :b, :h, :t, :off, :left)",
          id=uuid.uuid4().hex, run=run_id, g=game_id, s=student_id,
          score=max(0, min(int(r.get("score", 0)), 100_000)), c=int(r.get("correct", 0)),
          a=int(r.get("answered", 0)), bs=int(r.get("best_streak", 0)), st=int(r.get("stars", 0)),
-         b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=when or int(time.time()), off=int(offline))
+         b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=when or int(time.time()), off=int(offline),
+         left=max(0, min(int(r.get("left", 0) or 0), 999)))
     _save_answers(run_id, game_id, student_id, r.get("answers"))
     _save_quizzes(run_id, game_id, student_id, r.get("quizzes"))
     return True
@@ -564,7 +569,7 @@ def teacher_roster(teacher_id: str) -> list[dict]:
 def teacher_attempts(teacher_id: str) -> list[dict]:
     """Every finished play-through of this teacher's games."""
     return _rows("""SELECT a.run_id, a.game_id, g.title, a.student_id, u.name, a.score, a.correct, a.answered,
-                a.best_streak, a.stars, a.boss, a.hints, a.created, a.offline
+                a.best_streak, a.stars, a.boss, a.hints, a.created, a.offline, a.left_game
             FROM attempts a JOIN users u ON u.id = a.student_id JOIN games g ON g.id = a.game_id
             WHERE g.teacher_id = :t ORDER BY a.created""", t=teacher_id)
 

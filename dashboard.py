@@ -32,7 +32,7 @@ def load(teacher_id: str, game_id: str | None = None, section: str | None = None
                           columns=["student_id", "name", "photo", "username", "game_id", "title", "joined"])
     attempts = pd.DataFrame(db.teacher_attempts(teacher_id),
                             columns=["run_id", "game_id", "title", "student_id", "name", "score", "correct",
-                                     "answered", "best_streak", "stars", "boss", "hints", "created", "offline"])
+                                     "answered", "best_streak", "stars", "boss", "hints", "created", "offline", "left_game"])
     answers = pd.DataFrame(db.teacher_answers(teacher_id),
                            columns=["run_id", "game_id", "title", "student_id", "name", "chapter", "boss", "retry",
                                     "skill", "question", "answer", "qtype", "mode", "first_try", "correct", "tries",
@@ -146,6 +146,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Games finished": int(a.game_id.nunique()) if len(a) else 0,
             "Plays": len(a),
             "Offline plays": int(a.offline.sum()) if len(a) else 0,
+            "Left the game": int(a.left_game.sum()) if len(a) else 0,
             "Best scores (XP)": int(best),
             "Hints used": int(a.hints.sum()) if len(a) else 0,
             "Change": trend,
@@ -155,7 +156,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             "Last played": a["when"].iloc[-1].strftime("%b %d, %I:%M %p") if len(a) else "",
             "_id": sid,
         })
-    out = pd.DataFrame(rows, columns=["Hero", "Student", "Section", "Status", "First-try %", "Games joined", "Games finished", "Plays", "Offline plays",
+    out = pd.DataFrame(rows, columns=["Hero", "Student", "Section", "Status", "First-try %", "Games joined", "Games finished", "Plays", "Offline plays", "Left the game",
                                       "Best scores (XP)", "Hints used", "Change", "Weakest skill", "Final quiz %", "Now on", "Last played", "_id"])
     for col in ("First-try %", "Final quiz %"):
         out[col] = pd.to_numeric(out[col], errors="coerce").round().astype("Int64")
@@ -345,7 +346,10 @@ def render(teacher_id: str, games: list[dict]) -> dict[str, pd.DataFrame] | None
                                     subset=["Status"]),
                      hide_index=True, width="stretch",
                      column_config={"First-try %": st.column_config.ProgressColumn(format="%d%%", min_value=0, max_value=100),
-                                    "Hero": st.column_config.ImageColumn("", width="small")})
+                                    "Hero": st.column_config.ImageColumn("", width="small"),
+                                    "Left the game": st.column_config.NumberColumn(
+                                        help="Times the student switched tabs or apps, left full screen or tried a "
+                                             "screenshot during a chapter. Each time, that chapter started over.")})
     with tabs[1]:
         best, summary = quiz_tables(d, games)
         if summary.empty:

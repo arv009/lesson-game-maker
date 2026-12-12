@@ -221,6 +221,7 @@ const Focus = {
     if (window.FOCUS_HOOK) window.FOCUS_HOOK(on, native);
     const b = byId('fsbtn');
     if (b) { b.textContent = on ? 'Exit full screen' : 'Full screen'; b.classList.toggle('on', on); }
+    if (!on && typeof Lockdown !== 'undefined') Lockdown.trip('fullscreen');
   },
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
@@ -233,6 +234,60 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && Focus.on &
   b.onclick = () => (Focus.on ? Focus.exit() : Focus.enter());
   document.getElementById('mute').before(b);
 })();
+// ---------- lockdown: stay in the game ----------
+// While a chapter (or the final journal, boss and quiz) is being played, leaving the tab or app,
+// or leaving full screen, restarts that part from where it began. A web page cannot block
+// screenshots, so this only makes copying harder: no selecting, copying, right-click or printing,
+// and the questions blur while the window is not in focus. Off when one screen is projected for a
+// whole class or for teams, since the teacher drives it.
+const Lockdown = {
+  enabled: !!window.PLAYER_NAME || !TEAM_MODE && !/^whole/i.test(G.play_mode || ''),
+  part: null, // {chapter: index or 'final', saved: snapshot taken when the part began}
+  tripping: false,
+  guard(chapter) {
+    if (!this.enabled) return;
+    this.part = {chapter, saved: JSON.parse(JSON.stringify(snapshot(chapter === 'final' ? CHAPTERS.length : chapter)))};
+    document.documentElement.classList.add('lockdown');
+  },
+  release() { this.part = null; document.documentElement.classList.remove('lockdown', 'privacy-blur'); },
+  trip(reason) {
+    if (!this.part || this.tripping) return;
+    this.tripping = true;
+    const {chapter, saved} = this.part;
+    const left = (state.left || 0) + 1;
+    this.part = null;
+    if (typeof stopActiveGame === 'function') stopActiveGame();
+    clearInterval(clockId); Narrator.stop();
+    restore(saved);
+    state.left = left;
+    if (chapter === 'final') { state.matchDone = false; state.bossBeaten = false; }
+    const where = chapter === 'final' ? 'The field journal and final battle start' : `Chapter ${chapter + 1} starts`;
+    const how = reason === 'fullscreen' ? 'You left full screen' : reason === 'keys' ? 'Screenshots are not allowed' : 'You left the game';
+    screen(`<div class="lockdown-note"><div class="medal">${ICON.bolt}</div><h2>${how}.</h2><p class="big-line">${where} again.</p>
+      <p>To keep the game fair, switching tabs or apps, leaving full screen or taking screenshots restarts this part.
+      Your points go back to what you had when it began. Your teacher can see how many times you left.</p>
+      <button class="btn primary big" id="relock">Go back to full screen and restart</button></div>`, 'lockdown-screen');
+    document.documentElement.classList.remove('lockdown', 'privacy-blur');
+    sfx.wrong();
+    byId('relock').onclick = () => { sfx.click(); Focus.enter(); chapter === 'final' ? showMatching() : showChapter(chapter); };
+    setTimeout(() => { this.tripping = false; }, 300);
+  },
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) Lockdown.trip('away'); });
+window.addEventListener('blur', () => { if (Lockdown.part) document.documentElement.classList.add('privacy-blur'); });
+window.addEventListener('focus', () => document.documentElement.classList.remove('privacy-blur'));
+['copy', 'cut', 'contextmenu', 'dragstart'].forEach(ev => document.addEventListener(ev, e => {
+  if (Lockdown.part && !(ev === 'contextmenu' && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) e.preventDefault();
+}));
+document.addEventListener('keydown', e => {
+  if (!Lockdown.part) return;
+  const k = (e.key || '').toLowerCase();
+  if (k === 'printscreen' || (e.metaKey && e.shiftKey && ['3', '4', '5', 's'].includes(k))) { e.preventDefault(); return Lockdown.trip('keys'); }
+  if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'p', 's', 'u', 'a'].includes(k) && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault();
+}, true);
+document.addEventListener('keyup', e => { if (Lockdown.part && (e.key || '').toLowerCase() === 'printscreen') Lockdown.trip('keys'); });
+window.addEventListener('beforeprint', () => { if (Lockdown.part) Lockdown.trip('keys'); });
+
 (document.getElementById('voice') || {}).onclick = e => {
   Narrator.on = !Narrator.on; toggle(e.target, Narrator.on, 'Voice');
   if (!Narrator.on) Narrator.stop();
@@ -349,7 +404,7 @@ function snapshot(nextChapter) {
   return {v: 1, chapter: nextChapter, chapters: CHAPTERS.length, run: RUN_ID, saved: Date.now(),
     teams: state.teams, streak: state.streak, bestStreak: state.bestStreak, correct: state.correct,
     answered: state.answered, hintsUsed: state.hintsUsed, levelPerfect: state.levelPerfect, step: state.step,
-    log: state.log, quizzes: state.quizzes, journal: [...journal]};
+    log: state.log, quizzes: state.quizzes, journal: [...journal], left: state.left || 0};
 }
 function saveProgress(data) {
   if (window.SAVE_PROGRESS) return window.SAVE_PROGRESS(data);
@@ -364,7 +419,7 @@ function restore(d) {
   RUN_ID = d.run || RUN_ID;
   Object.assign(state, {teams: d.teams, streak: d.streak || 0, bestStreak: d.bestStreak || 0, correct: d.correct || 0,
     answered: d.answered || 0, hintsUsed: d.hintsUsed || 0, levelPerfect: d.levelPerfect || [], step: d.step || 0,
-    log: d.log || [], quizzes: d.quizzes || []});
+    log: d.log || [], quizzes: d.quizzes || [], left: d.left || 0});
   journal.splice(0, journal.length, ...(d.journal || []));
   renderScores();
 }
@@ -409,6 +464,7 @@ function start() {
       <button class="btn ghost small" id="restart">Start over from the beginning</button></div>` : teamInputs}
     <div id="hof-preview"></div>
     ${saved ? '' : '<button class="btn primary big" id="go">Begin the story</button>'}
+    ${Lockdown.enabled ? '<p class="muted fs-note"><b>Stay in the game:</b> switching tabs or apps, leaving full screen or taking screenshots restarts the chapter you are on.</p>' : ''}
     <p class="muted fs-note">The game opens in full screen so nothing distracts you. Press <b>Esc</b> or <b>Exit full screen</b> (top right) to leave.</p>`, 'title-screen');
   loadHallOfFame().then(list => {
     if (list.length) document.getElementById('hof-preview').innerHTML =
@@ -430,6 +486,7 @@ function start() {
 }
 
 function showChapter(ci) {
+  Lockdown.release();
   if (ci >= CHAPTERS.length) return showMatching();
   const C = CHAPTERS[ci];
   state.levelPerfect[ci] = true;
@@ -443,7 +500,7 @@ function showChapter(ci) {
     </div>
     <button class="btn primary big" id="read">Start the chapter</button>`);
   narrate(`${ci === 0 ? G.story_intro + ' ' : ''}Chapter ${ci + 1}. ${chTitle(C)}.`);
-  document.getElementById('read').onclick = () => { sfx.click(); Narrator.stop(); playBeat(ci, 0); };
+  document.getElementById('read').onclick = () => { sfx.click(); Narrator.stop(); Focus.enter(); Lockdown.guard(ci); playBeat(ci, 0); };
 }
 
 function playBeat(ci, bi) {
@@ -594,6 +651,7 @@ function afterJournal() {
 }
 
 function chapterComplete(ci) {
+  Lockdown.release();
   const C = CHAPTERS[ci];
   const perfect = state.levelPerfect[ci];
   if (perfect) { sfx.win(); state.teams.forEach((_, i) => addPoints(i, 200, 'Perfect chapter')); }
@@ -1776,6 +1834,7 @@ function askQuestions(list, qi, done, opts) {
 
 // ---------- matching round ----------
 function showMatching() {
+  Lockdown.guard('final');
   const pairs = G.matching_round;
   if (!pairs || !pairs.length) { advance(); return afterJournal(); }
   let selected = null, matched = 0, mistakes = 0;
@@ -1971,6 +2030,7 @@ async function saveScores(entries) {
 }
 
 async function finale() {
+  Lockdown.release();
   if (state.finished) return;
   state.finished = true;
   if (!window.SAVE_PROGRESS) saveProgress(null);  // the class app clears it when the score is saved
@@ -1991,7 +2051,7 @@ async function finale() {
   const accuracy = Math.round(pct * 100);
   const result = {run: RUN_ID, score: state.teams[0].score, correct: state.correct,
     answered: state.answered, best_streak: state.bestStreak, stars, boss: state.bossBeaten, hints: state.hintsUsed,
-    answers: state.log, quizzes: state.quizzes};
+    answers: state.log, quizzes: state.quizzes, left: state.left || 0};
   if (window.REPORT_SCORE) window.REPORT_SCORE(result);
   const canUpload = window.OFFLINE_FILE && !window.REPORT_SCORE && !TEAM_MODE;
   const entries = state.teams.map(t => ({name: t.name, score: t.score, accuracy}));
