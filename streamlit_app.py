@@ -260,9 +260,9 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 
 AI_PICKS = "Let the AI choose the best games (recommended)"
 AI_PICKS_NOTE = ("AI's choice: pick, for each chapter, the game type that best fits its skill, the grade and "
-                 "the kind of answer (for example tindahan for money, anggulo for angles, number_jump for "
-                 "fractions on a number line, geoboard for area and perimeter, manipulatives for place value "
-                 "or cutting fractions, an arcade game for quick multiple-choice practice, story_quest for "
+                 "the kind of answer (for example tindahan or bayong for money, anggulo or pamaypay for angles, "
+                 "number_jump or niyog for a number line, geoboard or baldosa for area and perimeter, "
+                 "manipulatives or abakus for place value or fractions, an arcade game for quick multiple-choice practice, story_quest for "
                  "word problems and typed answers). Use at least two different types. Any of: ")
 GAME_STYLES = {  # shown name: (game_type, what it is and which lessons it fits)
     "Story quest": ("story_quest", "story questions with typed answers and number lines. Any lesson."),
@@ -275,6 +275,11 @@ GAME_STYLES = {  # shown name: (game_type, what it is and which lessons it fits)
     "Anggulo (angles)": ("anggulo", "turn a ray on a protractor to make the angle. Angles, triangles, circles and arcs."),
     "Lukso sa Number Line": ("number_jump", "tap where the frog should jump on the number line. Fractions, decimals, integers."),
     "Geoboard / Bakod": ("geoboard", "stretch a band around pegs to build a shape. Area and perimeter."),
+    "Ulan ng Barya (coin catch)": ("bayong", "catch falling coins and bills to fill a bayong with the exact amount. Money, adding and subtracting."),
+    "Abakus at Tsokolate": ("abakus", "slide abacus beads, or break chocolate bars into equal pieces. Place value, regrouping, fractions."),
+    "Pamaypay (fan angles)": ("pamaypay", "open a folding fan section by section to make the angle. Angles and angle pairs."),
+    "Akyat sa Niyog": ("niyog", "climb a coconut tree that is a standing number line. Integers, decimals, fractions, temperatures."),
+    "Baldosa (floor tiles)": ("baldosa", "lay square tiles to build a floor. Area and perimeter of rectangles and squares."),
 }
 
 

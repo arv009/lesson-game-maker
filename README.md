@@ -93,6 +93,19 @@ Philippines where the student is the hero and a guide character teaches them one
   - *Lukso sa Number Line*: tap where the frog should jump on the number line.
   - *Geoboard / Bakod*: stretch a band around pegs to build a shape with a given area or
     perimeter. Perimeter shapes use only straight across and up-and-down sides.
+  - *Ulan ng Barya* (coin catch): coins and bills rain down; tap them to fill a bayong with the
+    exact amount. A second money game next to Tindahan.
+  - *Abakus at Tsokolate*: slide beads on an abacus (hundreds, tens, ones) for whole numbers, or
+    break chocolate bars into equal pieces for fractions.
+  - *Pamaypay*: open a folding fan section by section (90, 45, 30, 10, 5 and 1 degrees) to make
+    an angle; the fan shows the sum.
+  - *Akyat sa Niyog*: climb up or down a coconut tree that is a standing number line, great for
+    negative numbers and temperatures.
+  - *Baldosa*: lay square floor tiles on a grid to build a floor with a given area (half tiles
+    allowed) or perimeter.
+  Every kind of hands-on exercise has at least two games: money (Tindahan, Ulan ng Barya), building
+  numbers and fractions (Manipulatives, Abakus at Tsokolate), angles (Anggulo, Pamaypay), number lines
+  (Lukso, Akyat sa Niyog) and area and perimeter (Bakod, Baldosa). Multiple choice has five.
   The form shows which lessons and grades each type fits, and the AI uses a special type only
   when it fits the lesson. Every type records answers for the dashboard and works offline.
 - **Progress percentage** while the game is being made, so nobody is left staring at a spinner.

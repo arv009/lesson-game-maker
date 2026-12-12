@@ -456,3 +456,62 @@ html.privacy-blur #stage { filter: blur(14px); transition: filter .1s; }
 .lockdown-warn .lockdown-note { background: #fff; color: #111827; border-radius: 16px; max-width: 460px;
   border-top: 6px solid #F9423A; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
 .lockdown-warn h2 { font-size: 1.25em; margin: .3em 0; }
+
+/* ---------- Ulan ng Barya (coin catch) ---------- */
+.by-sky { position: relative; height: 230px; overflow: hidden; border-radius: 14px;
+  background: linear-gradient(#bfe3ff, #e8f5ff 70%, #c7e9b4); border: 2px solid #93c5fd; }
+.by-drop { position: absolute; top: -50px; background: none; border: 0; padding: 4px; cursor: pointer; touch-action: manipulation; }
+.by-drop:focus-visible { outline: 3px solid #facc15; border-radius: 10px; }
+.by-bag { margin: 10px auto 4px; max-width: 520px; background: repeating-linear-gradient(45deg, #c08a4a 0 8px, #a8743a 8px 16px);
+  border-radius: 0 0 26px 26px; padding: 12px; position: relative; min-height: 74px; }
+.by-handle { position: absolute; left: 30%; right: 30%; top: -18px; height: 22px; border: 5px solid #7c4a1a; border-bottom: 0; border-radius: 30px 30px 0 0; }
+.by-in { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; background: rgba(255,255,255,.75); border-radius: 12px; padding: 8px; min-height: 52px; }
+
+/* ---------- Abakus ---------- */
+.ab-frame { display: flex; justify-content: center; gap: 18px; padding: 14px; background: #7c4a1a; border-radius: 16px; max-width: 420px; margin: 0 auto; }
+.ab-rod { display: flex; flex-direction: column; align-items: center; gap: 6px; background: #f5e6cc; border-radius: 10px; padding: 8px 10px; }
+.ab-head { font-weight: 700; font-size: .85em; color: #4a2c0f; }
+.ab-wire { position: relative; display: flex; flex-direction: column-reverse; gap: 3px; padding: 4px 0;
+  background: linear-gradient(90deg, transparent 47%, #6b7280 47% 53%, transparent 53%); }
+.ab-bead { width: 44px; height: 16px; border-radius: 10px; background: #cbd5e1; opacity: .7; transition: all .15s; }
+.ab-bead.up.b100 { background: #F9423A; opacity: 1; } .ab-bead.up.b10 { background: #0038A8; opacity: 1; } .ab-bead.up.b1 { background: #16a34a; opacity: 1; }
+.ab-bead.show { outline: 3px solid #facc15; }
+.ab-count { font-size: 1.3em; font-weight: 800; color: #1e1b4b; }
+
+/* ---------- Tsokolate (fraction bars) ---------- */
+.ts-bar { display: flex; height: 58px; max-width: 520px; margin: 10px auto; border: 4px solid #3b1d0e; border-radius: 8px; overflow: hidden; background: #6b3a1e; }
+.ts-piece { flex: 1; border: 0; border-right: 3px solid #3b1d0e; background: linear-gradient(#8b4a26, #6b3a1e); cursor: pointer; }
+.ts-piece:last-child { border-right: 0; }
+.ts-piece.on { background: linear-gradient(#fde68a, #f59e0b); }
+
+/* ---------- Pamaypay (fan) ---------- */
+.fan { width: 100%; max-width: 360px; display: block; margin: 0 auto; }
+.fan-sum { text-align: center; font-size: 1.2em; font-weight: 800; color: #0038A8; margin: .2em 0; }
+
+/* ---------- Akyat sa Niyog (standing number line) ---------- */
+.ny-wrap { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 10px; flex-wrap: wrap; }
+.ny-leaves { display: none; }
+.ny-trunk { position: relative; width: 34px; height: 300px; margin: 18px 60px 18px 10px; border-radius: 14px; cursor: pointer;
+  background: repeating-linear-gradient(#a16207 0 14px, #854d0e 14px 18px); box-shadow: inset -6px 0 0 rgba(0,0,0,.15); }
+.ny-trunk::before { content: ''; position: absolute; top: -34px; left: -40px; width: 114px; height: 40px;
+  background: radial-gradient(ellipse at 50% 100%, #16a34a 0 60%, transparent 61%); }
+.ny-tick { position: absolute; left: 34px; width: 10px; height: 2px; background: #374151; }
+.ny-tick.major { width: 16px; height: 3px; }
+.ny-tick span { position: absolute; left: 20px; top: -9px; font-size: .8em; font-weight: 700; white-space: nowrap; }
+.ny-climber { position: absolute; left: -10px; width: 54px; height: 34px; border-radius: 17px; background: #F9423A;
+  border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: bottom .2s; }
+.ny-climber::after { content: ''; position: absolute; left: 16px; top: -14px; width: 20px; height: 20px; border-radius: 50%; background: #7c4a1a; border: 3px solid #fff; }
+.ny-ans { position: absolute; left: -28px; width: 22px; height: 22px; margin-bottom: -11px; border-radius: 50%; background: #16a34a; border: 3px dashed #fff; }
+.ny-btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.ny-now { text-align: center; font-size: 1.4em; color: #0038A8; }
+.manip.locked .ny-trunk { cursor: default; }
+
+/* ---------- Baldosa (floor tiles) ---------- */
+.bd-grid { display: grid; gap: 2px; max-width: 380px; margin: 0 auto; padding: 6px; background: #d6d3d1; border-radius: 10px; }
+.bd-cell { aspect-ratio: 1; border: 0; border-radius: 3px; background: #fafaf9; cursor: pointer; padding: 0; }
+.bd-cell.on { background: #0038A8; box-shadow: inset 0 0 0 3px #1e40af; }
+.bd-cell.half { background: linear-gradient(135deg, #0038A8 50%, #fafaf9 50%); }
+.bd-cell.ex { outline: 3px dashed #16a34a; outline-offset: -3px; }
+
+@media (prefers-reduced-motion: reduce) { .ny-climber, .ab-bead { transition: none; } }
+.by-in .m-empty { color: #5b3a12; font-weight: 600; }

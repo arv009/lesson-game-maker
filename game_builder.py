@@ -74,7 +74,8 @@ class Chapter(Strict):
     objective: str
     image_query: str  # 2-4 word search for a real photo of what this chapter teaches
     game_type: Literal["story_quest", "platform_run", "meteor_blaster", "maze_chase", "jeepney_rush", "tindahan",
-                       "manipulatives", "anggulo", "number_jump", "geoboard"]
+                       "manipulatives", "anggulo", "number_jump", "geoboard",
+                       "bayong", "abakus", "pamaypay", "niyog", "baldosa"]
     beats: List[Beat]
     recap: List[str]  # "What you learned" - 2-4 short sentences
     quiz: List[Challenge] = []  # chapter quiz after the lessons (exactly the requested number, or [])
@@ -301,9 +302,21 @@ chapter practices, and use at least two different types):
   question beats are question_type "area_shape" (answer = the area in square units) or "perimeter_shape"
   (answer = the perimeter in units), a whole number (area may end in .5). The question names the shape to
   build, e.g. "Build a rectangle with an area of 12 square units." Keep answers up to 40.
-- Use a special game type only when it fits the lesson (tindahan: money and adding/subtracting; anggulo:
-  angles and circles; geoboard: area and perimeter; manipulatives: place value, whole-number operations
-  or fractions; number_jump: fractions, decimals, integers). If a picked type does not fit, use
+- Five more hands-on games use the same question types and answer rules as their partner above:
+  - "bayong" (Ulan ng Barya): coins and bills rain down and the student catches the exact amount.
+    Question_type "money", same rules as tindahan. Partner of tindahan.
+  - "abakus" (Abakus at Tsokolate): an abacus for whole numbers, chocolate bars broken into equal pieces
+    for fractions. Question_type "build", same rules as manipulatives.
+  - "pamaypay": the student opens a folding fan section by section (90, 45, 30, 10, 5 and 1 degrees).
+    Question_type "angle", same rules as anggulo.
+  - "niyog" (Akyat sa Niyog): the student climbs a coconut tree that is a standing number line (great for
+    negative numbers, temperatures and heights). Question_type "number_line", same rules as number_jump.
+  - "baldosa": the student lays square floor tiles on a grid (half tiles allowed for area). Question_type
+    "area_shape" or "perimeter_shape", same rules as geoboard, but only squares, rectangles and other
+    shapes made of whole squares (no triangles).
+- Use a special game type only when it fits the lesson (tindahan/bayong: money and adding/subtracting;
+  anggulo/pamaypay: angles and circles; geoboard/baldosa: area and perimeter; manipulatives/abakus: place
+  value, whole-number operations or fractions; number_jump/niyog: fractions, decimals, integers). If a picked type does not fit, use
   story_quest or one of the other picked types instead.
 If the teacher did not pick styles, use story_quest, platform_run and meteor_blaster.
 
@@ -318,7 +331,7 @@ Question types:
   Use it for fractions, decimals, negative numbers, rounding and estimating. choices is [].
 - fill_blank: the question contains "____"; choices is []; the answer is one short word.
 - money, build, angle, area_shape, perimeter_shape: only in the game types described above (tindahan,
-  manipulatives, anggulo, geoboard). choices is []; the answer follows the rules given there.
+  bayong, manipulatives, abakus, anggulo, pamaypay, geoboard, baldosa). choices is []; the answer follows the rules given there.
 Use number and number_line often in story_quest chapters, since they need real working out.
 
 How to write math (very important):

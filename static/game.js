@@ -421,6 +421,11 @@ const GAME_TYPES = {
   anggulo: ['Anggulo', 'Learn first, then turn the arm on the protractor to make each angle.'],
   number_jump: ['Lukso sa Number Line', 'Learn first, then show the frog where to jump on the number line.'],
   geoboard: ['Bakod (geoboard)', 'Learn first, then stretch a band around the pegs to build each shape.'],
+  bayong: ['Ulan ng Barya', 'Learn first, then catch the falling coins and bills to fill your bayong with the exact amount.'],
+  abakus: ['Abakus at Tsokolate', 'Learn first, then slide abacus beads or break chocolate bars to build each answer.'],
+  pamaypay: ['Pamaypay', 'Learn first, then open the folding fan section by section to make each angle.'],
+  niyog: ['Akyat sa Niyog', 'Learn first, then climb the coconut tree to the right number.'],
+  baldosa: ['Baldosa', 'Learn first, then lay floor tiles to build each floor.'],
 };
 const GUIDE = G.guide || {name: 'Your guide', role: 'a friendly teacher', greeting: ''};
 const journal = []; // key terms the hero has learned
@@ -743,13 +748,14 @@ function stopClock(note) {
 // ---------- one question (chapters teach and retry; the boss uses rematches) ----------
 function askOne(q, opts, onDone) {
   q = fitManip(q);
+  MANIP_GAME = themeClass(opts).replace(' theme-', '');
   const t0 = Date.now();
   let hintUsed = false, tries = 0, locked = false, firstWrong = '', timedOut = false;
   const limit = timeFor(q);
   const letters = 'ABCD';
   const shown = q.type === 'true_false' ? q.choices : shuffle(q.choices);
 
-  const answerUI = MANIP_TYPES.includes(q.type) ? manipUI(q)
+  const answerUI = usesManip(q) ? manipUI(q)
     : q.type === 'number_line' ? numberLineUI(q)
     : q.type === 'number'
     ? `<form id="fill" class="fill"><input id="blank" inputmode="decimal" placeholder="Type a number, like 12, 0.5 or 3/4" autocomplete="off"><button class="btn primary">Check</button></form>`
@@ -850,12 +856,12 @@ function askOne(q, opts, onDone) {
     });
     const blank = document.getElementById('blank');
     if (blank) { blank.disabled = true; blank.classList.remove('wrong'); blank.classList.add(isRight ? 'right' : 'wrong'); }
-    if (MANIP_TYPES.includes(q.type)) {
+    if (usesManip(q)) {
       byId('manip').classList.add('locked'); byId('mcheck').disabled = true;
       byId('manip').querySelectorAll('button').forEach(b => { b.disabled = true; });
       if (!isRight && manipReveal) manipReveal();
     }
-    if (q.type === 'number_line') {
+    if (q.type === 'number_line' && !usesManip(q)) {
       document.getElementById('nl').classList.add('locked');
       document.getElementById('nlcheck').disabled = true;
       document.getElementById('nlmark').classList.toggle('right', isRight);
@@ -887,8 +893,8 @@ function askOne(q, opts, onDone) {
 
   document.querySelectorAll('.choice').forEach(b =>
     b.onclick = () => finish(b.dataset.c === q.answer, b.dataset.c));
-  if (MANIP_TYPES.includes(q.type)) wireManip(q, (ok, given) => finish(ok, given));
-  if (q.type === 'number_line')
+  if (usesManip(q)) wireManip(q, (ok, given) => finish(ok, given));
+  else if (q.type === 'number_line')
     wireNumberLine(q, v => finish(Math.abs(v - toNum(q.answer)) < lineSpec(q).step / 2 * 0.999, String(v)));
   const fill = document.getElementById('fill');
   if (fill) {
@@ -950,7 +956,10 @@ function showLineAnswer(q) {
 // Each kind draws its own tools inside #manip and calls onCheck(isRight, whatTheStudentMade).
 // askOne treats them like any other question (hints, re-teach, half points, the dashboard).
 const MANIP_TYPES = ['money', 'build', 'angle', 'area_shape', 'perimeter_shape'];
-const MANIP_GAMES = ['tindahan', 'manipulatives', 'anggulo', 'number_jump', 'geoboard'];
+const MANIP_GAMES = ['tindahan', 'manipulatives', 'anggulo', 'number_jump', 'geoboard',
+                     'bayong', 'abakus', 'pamaypay', 'niyog', 'baldosa'];
+let MANIP_GAME = ''; // the chapter's game type while a question is shown (picks the tools)
+const usesManip = q => MANIP_TYPES.includes(q.type) || (q.type === 'number_line' && MANIP_GAME === 'niyog');
 let manipReveal = null; // shows the right answer after the last try
 
 // A question whose answer does not suit its tools is asked as a typed number instead.
@@ -967,19 +976,25 @@ const mWrap = (kind, inner, note) => `<div class="manip manip-${kind}" id="manip
   ${note ? `<p class="m-note" id="mnote">${note}</p>` : '<p class="m-note" id="mnote"></p>'}
   <div class="m-actions"><button class="btn ghost small" id="mclear" type="button">Start over</button>
   <button class="btn primary" id="mcheck" type="button" disabled>Check</button></div></div>`;
+const baldosaFits = q => MANIP_GAME === 'baldosa' && !/triangle|trapezoid|parallelogram|rhombus|kite/i.test(q.question);
 function manipUI(q) {
-  if (q.type === 'money') return moneyUI(q);
-  if (q.type === 'build') return /\//.test(q.answer) ? bibingkaUI(q) : tingtingUI(q);
-  if (q.type === 'angle') return angleUI(q);
-  return geoUI(q);
+  const g = MANIP_GAME;
+  if (q.type === 'number_line') return niyogUI(q);
+  if (q.type === 'money') return g === 'bayong' ? bayongUI(q) : moneyUI(q);
+  if (q.type === 'build') return /\//.test(q.answer) ? (g === 'abakus' ? tsokolateUI(q) : bibingkaUI(q)) : (g === 'abakus' ? abakusUI(q) : tingtingUI(q));
+  if (q.type === 'angle') return g === 'pamaypay' ? pamaypayUI(q) : angleUI(q);
+  return baldosaFits(q) ? baldosaUI(q) : geoUI(q);
 }
 function wireManip(q, onCheck) {
   manipReveal = null;
   const locked = () => byId('manip').classList.contains('locked');
-  if (q.type === 'money') return wireMoney(q, onCheck, locked);
-  if (q.type === 'build') return /\//.test(q.answer) ? wireBibingka(q, onCheck, locked) : wireTingting(q, onCheck, locked);
-  if (q.type === 'angle') return wireAngle(q, onCheck, locked);
-  return wireGeo(q, onCheck, locked);
+  const g = MANIP_GAME;
+  if (q.type === 'number_line') return wireNiyog(q, onCheck, locked);
+  if (q.type === 'money') return g === 'bayong' ? wireBayong(q, onCheck, locked) : wireMoney(q, onCheck, locked);
+  if (q.type === 'build') return /\//.test(q.answer) ? (g === 'abakus' ? wireTsokolate(q, onCheck, locked) : wireBibingka(q, onCheck, locked))
+    : (g === 'abakus' ? wireAbakus(q, onCheck, locked) : wireTingting(q, onCheck, locked));
+  if (q.type === 'angle') return g === 'pamaypay' ? wirePamaypay(q, onCheck, locked) : wireAngle(q, onCheck, locked);
+  return baldosaFits(q) ? wireBaldosa(q, onCheck, locked) : wireGeo(q, onCheck, locked);
 }
 function mNote(text, bad) { const n = byId('mnote'); if (n) { n.textContent = text; n.classList.toggle('bad', !!bad); } }
 
@@ -1250,6 +1265,288 @@ function wireGeo(q, onCheck, locked) {
     for (let i = 1; i < n; i++) for (let j = 1; j < n; j++)
       if ((q.type === 'area_shape' ? i * j === a : 2 * (i + j) === a) && !w && (!/\bsquare\b/.test(q.question.toLowerCase().replace(/square units?/g, '')) || i === j)) { w = i; h = j; }
     if (w) { example = [[0, 0], [w, 0], [w, h], [0, h]]; draw(); mNote(`One shape that works: the green ${w} by ${h} rectangle.`); }
+  };
+  draw();
+}
+
+// ================= five more hands-on games =================
+// Each is a second way to answer one kind of question, picked by the chapter's game type:
+// bayong (money), abakus (build), pamaypay (angle), niyog (number_line), baldosa (area/perimeter).
+
+// --- Ulan ng Barya: coins and bills rain down; tap them to catch the exact amount in the bayong ---
+function bayongUI(q) {
+  return mWrap('bayong', `<p class="muted">Coins and bills are falling! Tap them to catch them in your bayong.
+    Tap money in the bayong to throw it back.</p>
+    <div class="by-sky" id="bysky" aria-label="Falling money"></div>
+    <div class="by-bag"><div class="by-handle"></div><div class="by-in" id="byin"></div></div>
+    <div class="m-total">In the bayong: <b id="mtotal">0</b> pesos</div>`);
+}
+function wireBayong(q, onCheck, locked) {
+  const a = Math.round(toNum(q.answer));
+  const kinds = PESO.filter(v => v <= Math.max(20, a) && v <= 500).slice(-5);
+  let bag = [], falling = [], tick = 0, idn = 0;
+  const sky = byId('bysky');
+  const draw = () => {
+    const total = bag.reduce((s, v) => s + v, 0);
+    byId('byin').innerHTML = bag.length ? [...bag].sort((x, y) => y - x).map(v => `<button type="button" class="m-on" data-v="${v}" aria-label="Throw back ${v} pesos">${pesoHTML(v)}</button>`).join('')
+      : '<span class="m-empty">Your bayong is empty</span>';
+    byId('mtotal').textContent = total;
+    byId('mcheck').disabled = !bag.length || locked();
+    byId('byin').querySelectorAll('.m-on').forEach(b => b.onclick = () => {
+      if (locked()) return; bag.splice(bag.indexOf(+b.dataset.v), 1); sfx.click(); draw();
+    });
+  };
+  const spawn = () => {
+    const v = kinds[Math.floor(Math.random() * kinds.length)];
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'by-drop'; b.innerHTML = pesoHTML(v);
+    b.setAttribute('aria-label', `Catch ${v} pesos`);
+    const lane = idn++ % 5;
+    b.style.left = `calc(${(lane * 0.24 + Math.random() * 0.04).toFixed(3)} * (100% - 64px))`;  // stays inside on small phones
+    const item = {b, v, y: -50};
+    b.onclick = () => {
+      if (locked() || bag.length >= 40) return;
+      bag.push(v); tone([1500, 1900], 0.05, 'triangle', 0.08); b.remove();
+      falling = falling.filter(f => f !== item); draw();
+    };
+    sky.appendChild(b); falling.push(item);
+  };
+  const timer = setInterval(() => {
+    if (!document.body.contains(sky) || locked()) { clearInterval(timer); return; }
+    if (tick++ % 14 === 0) spawn();
+    const h = sky.clientHeight || 220;
+    falling.forEach(f => { f.y += 2.2; f.b.style.top = f.y + 'px'; if (f.y > h) f.b.remove(); });
+    falling = falling.filter(f => f.y <= h);
+  }, 50);
+  for (let i = 0; i < 5; i++) { spawn(); falling[i].y = 150 - i * 38; }
+  byId('mclear').onclick = () => { if (!locked()) { bag = []; draw(); } };
+  byId('mcheck').onclick = () => {
+    const total = bag.reduce((s, v) => s + v, 0);
+    onCheck(numMatches(String(total), q.answer), `${total} pesos`);
+  };
+  manipReveal = () => {
+    let left = a; const parts = [];
+    for (const v of [...kinds].reverse()) while (left >= v) { parts.push(v); left -= v; }
+    mNote(`One way to make ${q.answer} pesos: ${parts.join(' + ')}.`);
+  };
+  draw();
+}
+
+// --- Abakus: slide beads on the hundreds, tens and ones rods ---
+function abakusUI(q) {
+  return mWrap('abakus', `<p class="muted">Tap + or - on a rod to slide its beads. Each rod holds 0 to 9 beads.</p>
+    <div class="ab-frame" id="abframe"></div>`);
+}
+function wireAbakus(q, onCheck, locked) {
+  const n = {100: 0, 10: 0, 1: 0}, names = {100: 'Hundreds', 10: 'Tens', 1: 'Ones'};
+  const value = () => 100 * n[100] + 10 * n[10] + n[1];
+  let reveal = null;
+  const draw = () => {
+    byId('abframe').innerHTML = [100, 10, 1].map(v => `<div class="ab-rod">
+      <div class="ab-head">${names[v]}</div>
+      <button type="button" class="btn small ab-btn" data-v="${v}" data-d="1" aria-label="Add one ${names[v].toLowerCase()} bead">+</button>
+      <div class="ab-wire">${Array.from({length: 9}, (_, i) =>
+        `<span class="ab-bead ${i < n[v] ? 'up' : ''} ${reveal && i < reveal[v] ? 'show' : ''} b${v}"></span>`).join('')}</div>
+      <button type="button" class="btn small ab-btn" data-v="${v}" data-d="-1" aria-label="Take away one ${names[v].toLowerCase()} bead">-</button>
+      <div class="ab-count">${n[v]}</div></div>`).join('');
+    byId('abframe').querySelectorAll('.ab-btn').forEach(b => b.onclick = () => {
+      if (locked()) return;
+      const v = +b.dataset.v; n[v] = Math.max(0, Math.min(9, n[v] + +b.dataset.d));
+      tone([500 + v * 3], 0.05, 'triangle', 0.08); draw();
+    });
+    byId('mcheck').disabled = locked() || (value() === 0 && toNum(q.answer) !== 0);
+    if (!reveal) mNote(`Your number: ${value()}`);
+  };
+  byId('mclear').onclick = () => { if (!locked()) { n[100] = n[10] = n[1] = 0; draw(); } };
+  byId('mcheck').onclick = () => onCheck(value() === Math.round(toNum(q.answer)), `${value()} (${n[100]} hundreds, ${n[10]} tens, ${n[1]} ones)`);
+  manipReveal = () => {
+    const a = Math.round(toNum(q.answer));
+    reveal = {100: Math.floor(a / 100), 10: Math.floor(a / 10) % 10, 1: a % 10}; draw();
+    mNote(`${a} = ${reveal[100]} hundreds, ${reveal[10]} tens and ${reveal[1]} ones (the gold beads).`);
+  };
+  draw();
+}
+
+// --- Tsokolate: break chocolate bars into equal pieces and color some (fraction strips) ---
+function tsokolateUI(q) {
+  return mWrap('tsoko', `<p class="muted">Break each chocolate bar into equal pieces, then tap the pieces to take them.</p>
+    <div class="bb-cut"><button type="button" class="btn small" id="tsless">Fewer pieces</button>
+      <span>Each bar: <b id="tsn">1</b> equal piece<span id="tss"></span></span>
+      <button type="button" class="btn small" id="tsmore">More pieces</button></div>
+    <div id="tsbars"></div>`);
+}
+function wireTsokolate(q, onCheck, locked) {
+  const target = toNum(q.answer), bars = Math.max(1, Math.ceil(target - 1e-9));
+  let parts = 1, taken = new Set();
+  const draw = () => {
+    byId('tsn').textContent = parts; byId('tss').textContent = parts === 1 ? '' : 's';
+    byId('tsbars').innerHTML = Array.from({length: bars}, (_, w) => `<div class="ts-bar">${Array.from({length: parts}, (_, k) => {
+      const id = w * parts + k;
+      return `<button type="button" class="ts-piece ${taken.has(id) ? 'on' : ''}" data-id="${id}" aria-label="Piece ${k + 1}"></button>`;
+    }).join('')}</div>`).join('');
+    byId('tsbars').querySelectorAll('.ts-piece').forEach(b => b.onclick = () => {
+      if (locked()) return; const id = +b.dataset.id; taken.has(id) ? taken.delete(id) : taken.add(id); sfx.click(); draw();
+    });
+    byId('mcheck').disabled = locked() || parts < 2;
+    mNote(parts < 2 ? 'First break the bar into equal pieces.' : `Taken: ${taken.size} of ${parts} pieces${bars > 1 ? ' in each bar' : ''}.`);
+  };
+  const setParts = k => { if (locked()) return; parts = Math.max(1, Math.min(12, k)); taken = new Set(); sfx.click(); draw(); };
+  byId('tsless').onclick = () => setParts(parts - 1);
+  byId('tsmore').onclick = () => setParts(parts + 1);
+  byId('mclear').onclick = () => { if (!locked()) { taken = new Set(); draw(); } };
+  byId('mcheck').onclick = () => onCheck(parts >= 2 && Math.abs(taken.size / parts - target) < 1e-9, `${taken.size}/${parts}`);
+  manipReveal = () => {
+    const [x, y] = String(q.answer).replace(/\s/g, '').split('/');
+    mNote(`To show ${x}/${y}: break each bar into ${y} equal pieces and take ${x} of them.`);
+  };
+  draw();
+}
+
+// --- Pamaypay: open a folding fan by adding sections of 90, 45, 30, 10, 5 and 1 degrees ---
+function pamaypayUI(q) {
+  const full = toNum(q.answer) > 180;
+  return mWrap('fan', `<p class="muted">Open the fan by adding sections. Undo takes off the last one.</p>
+    <svg viewBox="${full ? '0 0 320 320' : '0 0 320 190'}" class="fan ${full ? 'full' : ''}" id="fan"></svg>
+    <p class="fan-sum" id="fansum">0°</p>
+    <div class="ang-nudge">${[90, 45, 30, 10, 5, 1].map(d => `<button type="button" class="btn small" data-d="${d}">+ ${d}°</button>`).join('')}
+      <button type="button" class="btn small ghost" id="fanundo">Undo</button></div>`);
+}
+function wirePamaypay(q, onCheck, locked) {
+  const svg = byId('fan'), full = svg.classList.contains('full');
+  const cx = 160, cy = full ? 160 : 176, R = full ? 140 : 158;
+  let parts = [], reveal = null;
+  const total = () => parts.reduce((s, d) => s + d, 0);
+  const pt = (d, r) => [cx + r * Math.cos(-d * Math.PI / 180), cy + r * Math.sin(-d * Math.PI / 180)];
+  const sector = (a0, a1, r, fill, extra = '') => {
+    const [x0, y0] = pt(a0, r), [x1, y1] = pt(a1, r), large = a1 - a0 > 180 ? 1 : 0;
+    return `<path d="M${cx} ${cy} L${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${large} 0 ${x1.toFixed(1)} ${y1.toFixed(1)} Z" fill="${fill}" ${extra}/>`;
+  };
+  const colors = ['#F9423A', '#0038A8', '#facc15', '#16a34a', '#a855f7', '#f97316'];
+  const draw = () => {
+    let t = `<line x1="${cx}" y1="${cy}" x2="${cx + R}" y2="${cy}" stroke="#1e1b4b" stroke-width="5" stroke-linecap="round"/>`;
+    let at = 0;
+    parts.forEach((d, i) => { if (at < 360) t += sector(at, Math.min(360, at + d) - 0.01, R - 6, colors[i % colors.length], 'stroke="#fff" stroke-width="2" opacity=".85"'); at += d; });
+    if (reveal != null) { const [rx, ry] = pt(reveal, R); t += `<line x1="${cx}" y1="${cy}" x2="${rx.toFixed(1)}" y2="${ry.toFixed(1)}" stroke="#16a34a" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round"/>`; }
+    t += `<circle cx="${cx}" cy="${cy}" r="9" fill="#7c4a1a"/>`;
+    svg.innerHTML = t;
+    byId('fansum').textContent = parts.length ? `${parts.join(' + ')} = ${total()}°` : '0°';
+    byId('mcheck').disabled = !parts.length || locked();
+  };
+  byId('manip').querySelectorAll('.ang-nudge [data-d]').forEach(b => b.onclick = () => {
+    if (locked() || total() + +b.dataset.d > 360) return mNote('A fan cannot open more than 360°.', true);
+    parts.push(+b.dataset.d); mNote(''); tone([520 + parts.length * 30], 0.05, 'triangle', 0.08); draw();
+  });
+  byId('fanundo').onclick = () => { if (!locked()) { parts.pop(); draw(); } };
+  byId('mclear').onclick = () => { if (!locked()) { parts = []; draw(); } };
+  byId('mcheck').onclick = () => onCheck(Math.abs(total() - toNum(q.answer)) <= 0.5, `${total()} degrees`);
+  manipReveal = () => { reveal = toNum(q.answer); draw(); mNote(`Your fan opened to ${total()}°. The green line shows ${q.answer}°.`); };
+  draw();
+}
+
+// --- Akyat sa Niyog: climb up or down a coconut tree that is a standing number line ---
+function niyogUI(q) {
+  const L = lineSpec(q);
+  const ticks = Array.from({length: L.n + 1}, (_, i) => {
+    const v = L.min + i * L.step, major = i === 0 || i === L.n || Number.isInteger(+v.toFixed(6));
+    return `<div class="ny-tick ${major ? 'major' : ''}" style="bottom:${100 * i / L.n}%"><span>${major ? fmtNum(v) : ''}</span></div>`;
+  }).join('');
+  return mWrap('niyog', `<p class="muted">Climb up or down the coconut tree to the right number, then check.</p>
+    <div class="ny-wrap"><div class="ny-leaves"></div><div class="ny-trunk" id="nytrunk">${ticks}
+      <div class="ny-climber" id="nyme"></div><div class="ny-ans" id="nyans" hidden></div></div>
+    <div class="ny-btns">
+      <button type="button" class="btn small" data-s="5" aria-label="Up 5 steps">Up 5</button>
+      <button type="button" class="btn small" data-s="1" aria-label="Up 1 step">Up 1</button>
+      <b class="ny-now" id="nynow"></b>
+      <button type="button" class="btn small" data-s="-1" aria-label="Down 1 step">Down 1</button>
+      <button type="button" class="btn small" data-s="-5" aria-label="Down 5 steps">Down 5</button></div></div>`);
+}
+function wireNiyog(q, onCheck, locked) {
+  const L = lineSpec(q);
+  const zero = Math.round(-L.min / L.step);
+  const start = zero >= 0 && zero <= L.n ? zero : 0;
+  let idx = start;
+  const val = i => +(L.min + i * L.step).toFixed(6);
+  const draw = () => {
+    byId('nyme').style.bottom = `calc(${100 * idx / L.n}% - 17px)`;
+    byId('nynow').textContent = fmtNum(val(idx));
+    byId('mcheck').disabled = locked() || idx === start && val(start) !== toNum(q.answer) && !draw.moved;
+  };
+  byId('manip').querySelectorAll('.ny-btns [data-s]').forEach(b => b.onclick = () => {
+    if (locked()) return;
+    idx = Math.max(0, Math.min(L.n, idx + +b.dataset.s)); draw.moved = true;
+    tone([400 + idx * 12], 0.05, 'triangle', 0.08); draw();
+  });
+  byId('nytrunk').onclick = e => {
+    if (locked()) return;
+    const r = byId('nytrunk').getBoundingClientRect();
+    idx = Math.round(Math.min(1, Math.max(0, (r.bottom - e.clientY) / r.height)) * L.n); draw.moved = true; draw();
+  };
+  byId('mclear').onclick = () => { if (!locked()) { idx = start; draw.moved = false; draw(); } };
+  byId('mcheck').onclick = () => onCheck(Math.abs(val(idx) - toNum(q.answer)) < L.step / 2 * 0.999, String(val(idx)));
+  manipReveal = () => {
+    const el = byId('nyans'); el.style.bottom = `${100 * (toNum(q.answer) - L.min) / (L.max - L.min)}%`; el.hidden = false;
+    mNote(`You climbed to ${fmtNum(val(idx))}. The coconut marks ${q.answer}.`);
+  };
+  draw();
+}
+
+// --- Baldosa: lay floor tiles on a grid (tap again for a half tile when finding area) ---
+function baldosaUI(q) {
+  const n = geoSize(q);
+  return mWrap('baldosa', `<p class="muted">Tap squares to lay tiles. Each tile is 1 square unit with sides of 1 unit.
+    ${q.type === 'area_shape' ? 'Tap a tile again to make it a half tile; tap once more to remove it.' : 'Tap a tile again to remove it.'}</p>
+    <div class="bd-grid" id="bdgrid" style="grid-template-columns:repeat(${n},1fr)"></div>`);
+}
+function wireBaldosa(q, onCheck, locked) {
+  const n = geoSize(q), area = q.type === 'area_shape';
+  let cell = Array(n * n).fill(0), example = null; // 0 empty, 1 tile, 2 half tile
+  const full = i => cell[i] === 1;
+  const stats = () => {
+    const a = cell.reduce((s, c) => s + (c === 1 ? 1 : c === 2 ? 0.5 : 0), 0);
+    let p = 0;
+    cell.forEach((c, i) => { if (c !== 1) return; const x = i % n, y = Math.floor(i / n);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+        const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= n || Y >= n || !full(Y * n + X)) p++; }); });
+    return {a, p};
+  };
+  const connected = () => {
+    const on = cell.map((c, i) => c ? i : -1).filter(i => i >= 0); if (!on.length) return false;
+    const seen = new Set([on[0]]), todo = [on[0]];
+    while (todo.length) { const i = todo.pop(), x = i % n, y = Math.floor(i / n);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const X = x + dx, Y = y + dy, j = Y * n + X;
+        if (X >= 0 && Y >= 0 && X < n && Y < n && cell[j] && !seen.has(j)) { seen.add(j); todo.push(j); } }); }
+    return seen.size === on.length;
+  };
+  const draw = () => {
+    byId('bdgrid').innerHTML = cell.map((c, i) => `<button type="button" class="bd-cell ${c === 1 ? 'on' : c === 2 ? 'half' : ''} ${example && example.has(i) ? 'ex' : ''}" data-i="${i}" aria-label="Square ${i + 1}"></button>`).join('');
+    byId('bdgrid').querySelectorAll('.bd-cell').forEach(b => b.onclick = () => {
+      if (locked()) return; const i = +b.dataset.i;
+      cell[i] = area ? (cell[i] + 1) % 3 : (cell[i] ? 0 : 1); tone([640], 0.05, 'triangle', 0.08); draw();
+    });
+    const {a, p} = stats();
+    if (!example) mNote(area ? `Tiles: ${a} square units` : `Tiles laid: ${a}`);
+    byId('mcheck').disabled = locked() || !cell.some(c => c);
+  };
+  byId('mclear').onclick = () => { if (!locked()) { cell.fill(0); draw(); } };
+  byId('mcheck').onclick = () => {
+    if (!connected()) return mNote('Your tiles must touch each other side to side to make one floor.', true);
+    const {a, p} = stats(), qt = q.question.toLowerCase().replace(/square units?/g, '');
+    let value = area ? a : p, given = area ? `area ${a}` : `perimeter ${p}`;
+    let isRight = Math.abs(value - toNum(q.answer)) < 1e-9;
+    const on = cell.map((c, i) => c ? i : -1).filter(i => i >= 0);
+    const xs = on.map(i => i % n), ys = on.map(i => Math.floor(i / n));
+    const w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1;
+    const rect = on.length === w * h && on.every(full);
+    if (/\bsquare\b/.test(qt) && !(rect && w === h)) { isRight = false; given += ' (not a square)'; }
+    else if (/rectangle/.test(qt) && !rect) { isRight = false; given += ' (not a rectangle)'; }
+    onCheck(isRight, given);
+  };
+  manipReveal = () => {
+    const t = toNum(q.answer); let w = 0, h = 0;
+    for (let i = 1; i <= n && !w; i++) for (let j = 1; j <= n && !w; j++)
+      if ((area ? i * j === t : 2 * (i + j) === t) && (!/\bsquare\b/.test(q.question.toLowerCase().replace(/square units?/g, '')) || i === j)) { w = i; h = j; }
+    if (w) { example = new Set(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) example.add(y * n + x);
+      draw(); mNote(`One floor that works: the green ${w} by ${h} rectangle.`); }
   };
   draw();
 }
