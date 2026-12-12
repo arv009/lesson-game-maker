@@ -43,6 +43,10 @@ Philippines where the student is the hero and a guide character teaches them one
   badge at the lower right of the student's photo and a frame in the belt's color (Datu's gold frame turns),
   on the player card, profile, top bar and every leaderboard. The profile page shows every rank, with the
   ones still ahead faded.
+- **Phone-friendly menu**: on a phone the side menu is hidden behind a **Menu** button (the usual
+  three-line icon) at the top left; it slides out, and closes again after picking a page or tapping
+  outside it. Each user's photo, name and rank are shown large and centered at the top, with **My
+  profile** and **Log out** under them.
 - **Forgot password**: students have no email, so a student who forgets asks their teacher. In
   **My sections**, the teacher picks the student (only students in their own sections) and clicks Reset
   to get a temporary password. It works for 24 hours; the student must choose a new one when they log in

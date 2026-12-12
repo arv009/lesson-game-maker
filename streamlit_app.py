@@ -25,7 +25,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 BASE = Path(__file__).parent
-st.set_page_config(page_title="MathLaro", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="MathLaro", layout="wide", initial_sidebar_state="auto")
 
 # Settings come from Streamlit secrets when deployed, or the environment when local.
 for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
@@ -287,6 +287,19 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 [data-testid="stSidebar"] div[role="radiogroup"] label p { color: #fff !important; font-size: 1rem; }
 [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #F9423A, #f97316); }
 .side-brand { color: #fff; font-size: 1.6rem; font-weight: 900; margin: 0 0 .8rem .3rem; letter-spacing: .02em; }
+/* Phones: the side menu is a drawer that opens from a "Menu" button with the usual three-line (hamburger) icon */
+@media (max-width: 767px) {
+  [data-testid="stExpandSidebarButton"] { display: inline-flex; align-items: center; gap: .45rem; width: auto; height: auto;
+    padding: .45rem .85rem .45rem .7rem; border-radius: 999px; background: #0038A8; color: #fff; font-weight: 800;
+    box-shadow: 0 2px 8px rgba(0,56,168,.35); }
+  [data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"] { display: none; }
+  [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 14px;
+    background: linear-gradient(#fff 0 0) top / 100% 2.5px no-repeat, linear-gradient(#fff 0 0) center / 100% 2.5px no-repeat,
+                linear-gradient(#fff 0 0) bottom / 100% 2.5px no-repeat; }
+  [data-testid="stExpandSidebarButton"]::after { content: "Menu"; font-size: .95rem; }
+  [data-testid="stSidebar"] { box-shadow: 8px 0 30px rgba(0,0,0,.35); }
+}
+.st-key-mobile_nav_js { display: none; }
 .code-card { background: #111827; color: #fff; border-radius: 16px; padding: 1.2rem 1.6rem; text-align: center; }
 .code-card .code { font-size: 3.4rem; font-weight: 900; letter-spacing: .25em; color: #fde68a; font-family: ui-monospace, monospace; }
 .code-card p { margin: .2rem 0; opacity: .85; }
@@ -340,11 +353,34 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .tier-ic.big { position: static; width: 3rem; height: 3rem; margin-bottom: .3rem; }
 .tier-step small { color: #6b7280; } .tier-step.now { border-color: var(--glow); background: #fff; box-shadow: 0 0 10px var(--glow); }
 .tier-step.ahead { opacity: .45; }
-.me-chip { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; font-weight: 700; margin-bottom: .3rem; }
-.me-chip img { border-radius: 50%; }
+.me-box { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; margin-bottom: .5rem; }
+.me-box > b { font-size: 1.15rem; line-height: 1.2; } .me-box > span:last-child:not(.tier-tag) { color: #6b7280; font-size: .9rem; }
+.me-box .tier-tag { margin-top: 0; }
 .hero-show { display: flex; gap: 1.2rem; align-items: center; background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; margin-bottom: .8rem; }
 .hero-show b { font-size: 1.4rem; } .hero-show .tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; font-size: .8rem; font-weight: 800; color: #fff; margin-top: .3rem; }
 </style>""", unsafe_allow_html=True)
+
+# Phones: picking a page in the menu, or tapping outside it, closes the drawer like a website's menu.
+with st.container(key="mobile_nav_js"):
+    components.html("""<script>
+const P = window.parent, D = P.document;
+if (!P.__mathlaroNav) {
+  P.__mathlaroNav = true;
+  const open = () => D.querySelector('[data-testid="stSidebar"]')?.getAttribute('aria-expanded') === 'true';
+  let waiting = false;  // one tap fires two clicks (the label and its radio button): close only once
+  const close = (ms = 0) => {
+    if (waiting) return;
+    waiting = true;
+    setTimeout(() => { waiting = false; const b = D.querySelector('[data-testid="stSidebarCollapseButton"] button');
+                       if (b && open()) b.click(); }, ms);
+  };
+  D.addEventListener('click', e => {
+    if (P.innerWidth >= 768 || !open()) return;
+    if (e.target.closest('[data-testid="stSidebar"] [role="radiogroup"] label')) close(250);
+    else if (!e.target.closest('[data-testid="stSidebar"], [data-testid="stExpandSidebarButton"]')) close();
+  }, true);
+}
+</script>""", height=0)
 
 
 AI_PICKS = "Let the AI choose the best games (recommended)"
@@ -795,39 +831,61 @@ if st.session_state.get("new_recovery"):
         st.rerun()
     st.stop()
 
+def open_profile() -> None:
+    """Shows My profile. No menu item stays picked, so tapping any of them (even the last one) leaves the profile."""
+    st.session_state.profile_open = True
+    for k in ("t_view", "s_view"):
+        if k in st.session_state:
+            st.session_state[k] = None
+
+
+def close_profile() -> None:
+    st.session_state.pop("profile_open", None)
+
+
+for _k in ("t_view", "s_view"):  # "My profile" is no longer in the menu (it is the button under the photo)
+    if st.session_state.get(_k) == "profile":
+        del st.session_state[_k]
+        st.session_state.profile_open = True
+
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
-top_r.markdown(f'<div class="me-chip">{ring(avatars.user_img(user, 34), db.level_info(db.xp_of(user["id"]))["tier"] if user["role"] == "student" else None)}'
-               f'{escape(user["name"])}</div>',
+_lvl = db.level_info(db.xp_of(user["id"])) if user["role"] == "student" else None
+top_r.markdown(f'<div class="me-box">{ring(avatars.user_img(user, 76), _lvl["tier"] if _lvl else None)}'
+               f'<b>{escape(user["name"])}</b>{title_tag(_lvl) if _lvl else "<span>Teacher</span>"}</div>',
                unsafe_allow_html=True)
-top_r.button("Log out", on_click=logout, width="stretch")
+top_r.button("My profile", on_click=open_profile, width="stretch", icon=":material/person:",
+             type="primary" if st.session_state.get("profile_open") else "secondary")
+top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout:")
 
 # ---------------------------------------------------------------- teacher
 if user["role"] == "teacher":
     with top_l:
         hero(f"Welcome, {user['name']}. Make math games and share their codes with your students.")
     mine = db.teacher_games(user["id"])
-    if "t_view" not in st.session_state:
+    if st.session_state.get("t_view") is None and not st.session_state.get("profile_open"):
         st.session_state.t_view = "dash" if mine else "make"
 
     def open_teacher_game(game_id: str) -> None:
         st.session_state.t_view = "games"
+        close_profile()
         st.session_state.t_game = game_id
         st.session_state.t_new = None
 
     st.sidebar.markdown('<div class="side-brand">MathLaro</div>', unsafe_allow_html=True)
-    st.sidebar.radio("View", ["dash", "games", "sections", "make", "profile"], key="t_view",
+    st.sidebar.radio("View", ["dash", "games", "sections", "make"], key="t_view", on_change=close_profile,
              label_visibility="collapsed",
              format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "sections": "My sections",
-                          "make": "Make a game", "profile": "My profile"}.get)
+                          "make": "Make a game"}.get)
+    t_view = "profile" if st.session_state.get("profile_open") else st.session_state.t_view
 
     new = st.session_state.get("t_new")
-    if new and st.session_state.t_view == "make":
+    if new and t_view == "make":
         with st.container(border=True):
             a, b = st.columns([3, 1], vertical_alignment="center")
             a.markdown(f"**Your new game is ready:** {new['title']}  \nGame code for students: **{new['code']}**")
             b.button("Open it", type="primary", width="stretch", on_click=open_teacher_game, args=(new["id"],))
 
-    if st.session_state.t_view == "make":
+    if t_view == "make":
         with st.form("intake"):
             st.subheader("1. The lesson")
             topic = st.text_input("What math lesson is it? *",
@@ -963,15 +1021,15 @@ if user["role"] == "teacher":
                     st.session_state.t_new = {"id": game_id, "code": code, "title": game["title"]}
                     st.rerun()
 
-    elif st.session_state.t_view == "profile":
+    elif t_view == "profile":
         profile_page(user)
         password_box(user)
         delete_account_box(user)
 
-    elif st.session_state.t_view == "sections":
+    elif t_view == "sections":
         sections_page(user["id"])
 
-    elif st.session_state.t_view == "dash":
+    elif t_view == "dash":
         data = dashboard.render(user["id"], mine)
         if data is not None and not dashboard.students_table(data).empty:
             class_assistant(data)
@@ -1062,17 +1120,17 @@ else:
     joined_games = db.student_games(me)
     card_slot = top_l.empty()  # filled in at the end, so a score saved below shows right away
 
-    if "s_view" not in st.session_state:
+    if st.session_state.get("s_view") is None and not st.session_state.get("profile_open"):
         st.session_state.s_view = "play" if joined_games else "join"
     if st.session_state.get("s_jump"):
         st.session_state.s_view = st.session_state.pop("s_jump")
+        close_profile()
     st.sidebar.markdown('<div class="side-brand">MathLaro</div>', unsafe_allow_html=True)
-    st.sidebar.radio("View", ["play", "join", "boards", "trophies", "profile"], key="s_view",
+    st.sidebar.radio("View", ["play", "join", "boards", "trophies"], key="s_view", on_change=close_profile,
              label_visibility="collapsed",
-             format_func={"play": "Play", "join": "Join a game", "boards": "Leaderboards", "trophies": "My trophies",
-                          "profile": "My profile"}.get)
+             format_func={"play": "Play", "join": "Join a game", "boards": "Leaderboards", "trophies": "My trophies"}.get)
 
-    view = st.session_state.s_view
+    view = "profile" if st.session_state.get("profile_open") else st.session_state.s_view
     if view == "join":
         with st.form("join"):
             st.subheader("Join a game")
