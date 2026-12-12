@@ -5,10 +5,12 @@ On Streamlit Community Cloud, add these under App settings > Secrets:
   ANTHROPIC_API_KEY    = "..."   (needed to make games)
   DATABASE_URL         = "..."   (recommended: a free Postgres database, so accounts and scores
                                   are kept when the app restarts)
-  TEACHER_SIGNUP_CODE  = "..."   (recommended: only people who know it can make teacher accounts)
+  TEACHER_SIGNUP_CODE  = "..."   (required for teacher sign-up: without it no one can make a teacher account)
 """
 
+import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -42,6 +44,8 @@ import lesson_sources  # noqa: E402
 from game_builder import build_game  # noqa: E402  (after the key is set)
 from offline import game_page, offline_file_name  # noqa: E402
 
+log = logging.getLogger("mathlaro")
+
 game_component = components.declare_component("lgm_game", path=str(BASE / "component"))
 SAMPLE_ID = "sample-fractions"
 THEMES = [*places.SETTINGS, "Anywhere in the Philippines (let the AI choose)", "Island-hopping adventure in Palawan", "Barangay fiesta preparations",
@@ -64,9 +68,24 @@ def seed_sample() -> bool:
     return True
 
 
+TEACHER_ONLY = ("teacher_input", "research_notes", "teacher_notes", "lockdown_exempt")
+LOCKDOWN_MODES = {"strict": "Strict on quizzes (recommended): leaving a quiz 3 times restarts it; lessons only warn",
+                  "warn": "Warn only: count it and ask the student to come back",
+                  "off": "Off: no stay-in-the-game rules"}
+
+
+def student_copy(data: dict, student_id: str | None = None) -> dict:
+    """The game without the teacher's notes, uploaded materials and research (never sent to students).
+    A student the teacher exempted from the stay-in-the-game rules gets them turned off."""
+    out = {k: v for k, v in data.items() if k not in TEACHER_ONLY}
+    if student_id and student_id in (data.get("lockdown_exempt") or []):
+        out["lockdown"] = "off"
+    return out
+
+
 @st.cache_data(show_spinner="Preparing the offline file (photos and formulas included)...", max_entries=20)
 def offline_file(game_id: str, game_json: str) -> bytes:
-    return game_page(game_id, json.loads(game_json), offline=True).encode("utf-8")
+    return game_page(game_id, student_copy(json.loads(game_json)), offline=True).encode("utf-8")
 
 
 def tex(text) -> str:
@@ -98,7 +117,8 @@ def answer_key_md(g: dict) -> str:
               "#### Key takeaways", "\n".join(f"- {t}" for t in g.get("key_takeaways", [])),
               "#### Reflection questions", "\n".join(f"- {q}" for q in g["reflection_questions"])]
     if g.get("sources"):
-        parts += ["#### Sources", "\n".join(f"- [{s['title']}]({s['url']})" for s in g["sources"])]
+        parts += ["#### Sources", "\n".join(f"- [{s['title']}]({s['url']})" for s in g["sources"]
+                                            if re.match(r"https?://", str(s.get("url", "")), re.I))]
     return tex("\n\n".join(parts))
 
 
@@ -125,20 +145,26 @@ def build_with_progress(info: dict) -> dict:
     return game
 
 
-def game_board_for_player(game_id: str) -> list[dict]:
+def visible_board(rows: list[dict], game_id: str, me: str | None) -> list[dict]:
+    """The practice game (SAMPLE) is shared by every school, so a student sees only their own row there."""
+    return [r for r in rows if r.get("student_id") == me] if game_id == SAMPLE_ID else rows
+
+
+def game_board_for_player(game_id: str, me: str | None = None) -> list[dict]:
     """Top scores in the format the game's in-game leaderboard uses."""
     return [{"name": r["name"], "score": r["score"],
              "accuracy": round(100 * r["correct"] / r["answered"]) if r["answered"] else 0,
              "when": datetime.fromtimestamp(r["created"], db.PH).strftime("%b %d")}
-            for r in db.game_leaderboard(game_id, 10)]
+            for r in visible_board(db.game_leaderboard(game_id, 10), game_id, me)]
 
 
 def play(game: dict, player: str, report: bool, key: str, resume: dict | None = None):
     """Shows a playable game. Returns what the game last sent: a chapter save or the finished run."""
     return game_component(
-        game=json.dumps(game["data"], ensure_ascii=False), game_id=game["id"], title=game["title"],
+        game=json.dumps(student_copy(game["data"], st.session_state.get("user", {}).get("id")), ensure_ascii=False),
+        game_id=game["id"], title=game["title"],
         css=(BASE / "static" / "style.css").read_text(), js=(BASE / "static" / "game.js").read_text(),
-        player=player, leaderboard=game_board_for_player(game["id"]), report=report, resume=resume, height=1050,
+        player=player, leaderboard=game_board_for_player(game["id"], st.session_state.get("user", {}).get("id")), report=report, resume=resume, height=1050,
         key=key, default=None)
 
 
@@ -272,8 +298,8 @@ def password_box(user: dict) -> None:
                     elif n1 != n2:
                         st.error("The two new passwords are not the same.")
                     else:
-                        db.change_password(user["id"], n1)
-                        st.success("Password changed.")
+                        user["session_ver"] = db.change_password(user["id"], n1)
+                        st.success("Password changed. Other devices signed in to your account are logged out.")
                 except ValueError as e:
                     st.error(str(e))
     if user["role"] == "teacher":
@@ -326,32 +352,25 @@ def profile_page(user: dict, level: dict | None = None) -> None:
         st.rerun()
 
 
-def section_label(sections: list[dict], section_id: str) -> str:
-    s = next((x for x in sections if x["id"] == section_id), None)
-    return f"{s['name']} ({s['teacher']})" if s else ""
-
-
 def my_section_box(user: dict) -> None:
-    """Student: see and change their section."""
+    """Student: see their section, and join one with the code from the teacher."""
     st.subheader("My section")
     mine = db.student_sections(user["id"])
-    everyone = db.all_sections()
     if mine:
         st.markdown("You are in: " + "; ".join(f"**{escape(s['name'])}** ({escape(s['teacher'])})" for s in mine))
     else:
         st.markdown("You are not in a section yet.")
-    if not everyone:
-        st.caption("Your teacher has not made sections yet.")
-        return
-    with st.form("my_section"):
+    with st.form("my_section", clear_on_submit=True):
         a, b = st.columns([4, 1], vertical_alignment="bottom")
-        pick = a.selectbox("Change or add a section", [s["id"] for s in everyone], index=None,
-                           placeholder="Choose your section", format_func=lambda i: section_label(everyone, i))
-        if b.form_submit_button("Save", width="stretch") and pick:
-            db.join_section(user["id"], pick)
-            st.toast("Section saved")
-            st.rerun()
-    st.caption("You have one section for each teacher. Choosing another section of the same teacher moves you there.")
+        code = a.text_input("Section code from your teacher", max_chars=12, placeholder="e.g. K7Q2PX")
+        if b.form_submit_button("Join", width="stretch") and code.strip():
+            try:
+                joined = db.join_by_code(user["id"], code)
+                st.toast(f"You joined {joined['section']}" if "section" in joined else f"You joined {joined['title']}")
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
+    st.caption("You have one section for each teacher. A new code from the same teacher moves you there.")
 
 
 def sections_page(teacher_id: str) -> None:
@@ -424,12 +443,15 @@ def sections_page(teacher_id: str) -> None:
         st.caption(f"Dropped ({len(gone)}): " + ", ".join(gone))
 
     st.subheader("Forgot password")
-    st.caption("A student who forgot their password: choose them and click Reset. Give them the temporary "
-               "password; they choose a new one when they log in with it. Their old password stops working.")
+    in_sections = [r for r in students if r["section_id"]]
+    st.caption("A student in one of your sections who forgot their password: choose them and click Reset. Give "
+               "them the temporary password in person. It works for 24 hours, and they must choose a new password "
+               "when they log in with it. Their old password stops working, and they see that you reset it.")
     with st.form("reset_pw"):
         a, b = st.columns([4, 1], vertical_alignment="bottom")
-        who = a.selectbox("Student", [r["student_id"] for r in students], index=None, placeholder="Choose a student",
-                          format_func={r["student_id"]: f"{r['name']} ({r['username']})" for r in students}.get)
+        who = a.selectbox("Student", [r["student_id"] for r in in_sections], index=None,
+                          placeholder="Choose a student in your sections",
+                          format_func={r["student_id"]: f"{r['name']} ({r['username']})" for r in in_sections}.get)
         if b.form_submit_button("Reset", width="stretch") and who:
             try:
                 temp = db.reset_student_password(teacher_id, who)
@@ -483,8 +505,10 @@ def class_assistant(data: dict) -> None:
     st.divider()
     st.subheader("Ask MathLaro AI about your class")
     st.caption("Ask anything about progress, weak skills or mistakes, in English or Filipino. The AI reads the "
-               "dashboard data above (student names, scores and answers) and answers from it. Check important "
-               "decisions against the dashboard.")
+               "dashboard data above (scores and answers) and answers from it. Student names are replaced with "
+               "\"Student 1, Student 2...\" before anything is sent to the AI, and put back in the answer you see. "
+               f"Check important decisions against the dashboard. You can ask {db.ai_left(user['id'], 'question')} "
+               "more question(s) today.")
     game_pick, sec_pick = st.session_state.get("dash_game", "all"), st.session_state.get("dash_section", "all")
     scope = "all games" if game_pick == "all" or data["roster"].empty else f"game: {data['roster'].title.iloc[0]}"
     if sec_pick != "all":
@@ -509,13 +533,19 @@ def class_assistant(data: dict) -> None:
         st.rerun()
     if not question:
         return
+    try:
+        db.use_ai(user["id"], "question")
+    except ValueError as e:
+        st.warning(str(e))
+        return
     with st.chat_message("user"):
         st.markdown(question)
     students = dashboard.students_table(data)
-    context = class_ai.class_context(data, students)
+    names = class_ai.alias_map(students.Student)  # real names never leave the app
+    context = class_ai.class_context(data, students, mapping=names)
     with st.chat_message("assistant"):
         try:
-            answer = st.write_stream(class_ai.ask(question, chat, context, scope))
+            answer = st.write_stream(class_ai.ask(question, chat, context, scope, mapping=names))
         except anthropic.AuthenticationError:
             st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
             return
@@ -525,10 +555,10 @@ def class_assistant(data: dict) -> None:
         except anthropic.APIConnectionError:
             st.error("Could not reach the Claude API. Check the internet connection.")
             return
-        except Exception as e:  # noqa: BLE001 - shown to the teacher
-            msg = str(e)
-            st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets." if "api_key" in msg.lower()
-                     else f"The AI could not answer: {msg}")
+        except Exception as e:  # noqa: BLE001 - details go to the log, not the screen
+            log.exception("class assistant failed")
+            st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets." if "api_key" in str(e).lower()
+                     else "The AI could not answer right now. Try again in a minute.")
             return
     chat += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
 
@@ -541,6 +571,8 @@ if not user:
     hero("Learn math through Filipino story games. Teachers make games, students play and climb the leaderboard.")
     if st.session_state.pop("account_deleted", False):
         st.success("Your account has been deleted.")
+    if st.session_state.pop("signed_out_note", False):
+        st.info("You were logged out because your password was changed. Log in again.")
     who = st.radio("I am a", ["Student", "Teacher"], horizontal=True, key="who")
     role = who.lower()
     left, right = st.columns(2)
@@ -549,8 +581,15 @@ if not user:
         u = st.text_input("Username")
         p = st.text_input("Password", type="password")
         if st.form_submit_button("Log in", type="primary", width="stretch"):
-            found = db.login(u, p)
-            if not found:
+            wait = db.login_wait(u)
+            found = None if wait else db.login(u, p)
+            if wait or (not found and db.login_wait(u)):
+                wait = wait or db.login_wait(u)
+                st.error(f"Too many wrong tries. Wait {max(1, round(wait / 60))} minute"
+                         f"{'s' if round(wait / 60) > 1 else ''} and try again.")
+            elif not found and db.temp_expired(u):
+                st.error("That temporary password is more than a day old. Ask your teacher for a new one.")
+            elif not found:
                 st.error("Wrong username or password.")
             elif found["role"] != role:
                 st.error(f"This is a {found['role']} account. Choose \"{found['role'].title()}\" above.")
@@ -585,26 +624,29 @@ if not user:
         n = st.text_input("Your name" if role == "student" else "Your name (students will see it)",
                           placeholder="e.g. Juan Dela Cruz" if role == "student" else "e.g. Ms. Reyes")
         u2 = st.text_input("Choose a username", placeholder="letters and numbers, no spaces")
-        p2 = st.text_input("Choose a password", type="password", help="At least 4 characters. Write it down!")
-        sections = db.all_sections() if role == "student" else []
-        sec_pick = st.selectbox("Your section", [s["id"] for s in sections], index=None,
-                                placeholder="Choose your section", format_func=lambda i: section_label(sections, i),
-                                help="Your class, e.g. Grade 5 - Sampaguita. Type to search.") if sections else None
-        need_code = role == "teacher" and bool(os.environ.get("TEACHER_SIGNUP_CODE"))
+        p2 = st.text_input("Choose a password", type="password", help=f"At least {db.MIN_PASSWORD} characters. Write it down!")
+        sec_code = st.text_input("Section code (optional)", max_chars=12, placeholder="e.g. K7Q2PX",
+                                 help="Your teacher gives your class a code. You can also add it later.") \
+            if role == "student" else ""
+        signup_code = os.environ.get("TEACHER_SIGNUP_CODE", "").strip()
         tcode = st.text_input("Teacher sign-up code", type="password",
-                              help="Ask the person who runs this app.") if need_code else ""
-        if st.form_submit_button("Create account", width="stretch"):
-            if need_code and tcode.strip() != os.environ["TEACHER_SIGNUP_CODE"].strip():
+                              help="Ask the person who runs this app.") if role == "teacher" and signup_code else ""
+        if role == "teacher" and not signup_code:
+            st.caption("Teacher sign-up is turned off. Ask the person who runs this app to set it up.")
+        if st.form_submit_button("Create account", width="stretch", disabled=role == "teacher" and not signup_code):
+            if role == "teacher" and not hmac.compare_digest(tcode.strip().encode(), signup_code.encode()):
                 st.error("That teacher sign-up code is not right.")
-            elif sections and not sec_pick:
-                st.error("Please choose your section.")
             else:
                 try:
-                    st.session_state.user = db.create_user(u2, n, p2, role)
+                    if sec_code.strip() and not db.find_section(sec_code):
+                        raise ValueError("No section has that code. Check it with your teacher, or leave it empty.")
+                    new_user = db.create_user(u2, n, p2, role)
+                    new_user["session_ver"] = 0
+                    st.session_state.user = new_user
                     if role == "teacher":
-                        st.session_state.new_recovery = db.new_recovery_code(st.session_state.user["id"])
-                    if sec_pick:
-                        db.join_section(st.session_state.user["id"], sec_pick)
+                        st.session_state.new_recovery = db.new_recovery_code(new_user["id"])
+                    if sec_code.strip():
+                        db.join_by_code(new_user["id"], sec_code)
                     st.rerun()
                 except ValueError as e:
                     st.error(str(e))
@@ -614,18 +656,25 @@ if not user:
     st.stop()
 
 # ================================================================ signed in
+if not db.session_valid(user):
+    logout()
+    st.session_state.signed_out_note = True
+    st.rerun()
 if user.get("must_change"):
     hero("Choose a new password")
-    st.info("You logged in with a temporary password from your teacher. Choose your own new password now.")
+    by = user.get("reset_by")
+    st.info((f"Your teacher {by[0]} reset your password on "
+             f"{datetime.fromtimestamp(by[1], db.PH).strftime('%b %d at %I:%M %p')}. " if by else "") +
+            "You logged in with a temporary password. Choose your own new password now.")
     with st.form("must_change"):
-        np1 = st.text_input("New password", type="password", help="At least 4 characters. Write it down!")
+        np1 = st.text_input("New password", type="password", help=f"At least {db.MIN_PASSWORD} characters. Write it down!")
         np2 = st.text_input("New password again", type="password")
         if st.form_submit_button("Save my new password", type="primary"):
             try:
                 if np1 != np2:
                     st.error("The two passwords are not the same.")
                 else:
-                    db.change_password(user["id"], np1)
+                    user["session_ver"] = db.change_password(user["id"], np1)
                     user["must_change"] = False
                     st.rerun()
             except ValueError as e:
@@ -736,6 +785,7 @@ if user["role"] == "teacher":
                                          "the quiz. Unchecked: they may also continue anyway.")
             do_research = st.checkbox("Research the topic on the web for accurate facts and sources", value=True)
             submitted = st.form_submit_button("Make my game", type="primary", width="stretch")
+        st.caption(f"You can make {db.ai_left(user['id'], 'game')} more game(s) today.")
 
         if submitted:
             materials, problems = [], []
@@ -774,6 +824,7 @@ if user["role"] == "teacher":
                             chapter_quiz=int(chapter_quiz), final_quiz=int(final_quiz),
                             pass_mark=int(pass_mark), must_pass=bool(must_pass), do_research=do_research)
                 try:
+                    db.use_ai(user["id"], "game")
                     game = build_with_progress(info)
                 except anthropic.AuthenticationError:
                     st.error("The Claude API key is missing or invalid. Add ANTHROPIC_API_KEY to the app's secrets.")
@@ -781,14 +832,18 @@ if user["role"] == "teacher":
                     st.error("Too many requests right now. Wait a minute and try again.")
                 except anthropic.APIConnectionError:
                     st.error("Could not reach the Claude API. Check the internet connection.")
-                except anthropic.APIStatusError as e:
-                    st.error(f"Claude API error: {e.message}")
-                except Exception as e:  # noqa: BLE001 - shown to the teacher
-                    msg = str(e)
-                    if "api_key" in msg.lower() or "credentials" in msg.lower() or "auth" in msg.lower():
+                except anthropic.APIStatusError:
+                    log.exception("game build: API error")
+                    st.error("The Claude API had a problem making this game. Try again in a few minutes.")
+                except ValueError as e:  # our own checks: daily limit, a bad reply from the AI
+                    st.error(str(e))
+                except Exception as e:  # noqa: BLE001 - details go to the log, not the screen
+                    log.exception("game build failed")
+                    msg = str(e).lower()
+                    if "api_key" in msg or "credentials" in msg or "auth" in msg:
                         st.error("No Claude API key found. Add ANTHROPIC_API_KEY to the app's secrets (or your environment).")
                     else:
-                        st.error(f"Something went wrong: {msg}")
+                        st.error("Something went wrong while making the game. Try again, or change the lesson a little.")
                 else:
                     game["teacher_input"] = info
                     game_id = f"{slug(topic)}-{int(time.time())}"
@@ -837,7 +892,7 @@ if user["role"] == "teacher":
             m3.metric("Plays", sum(r["Plays"] for r in results))
 
         tabs = st.tabs(["Leaderboard", "Student results", "Class ranking", "Preview the game",
-                        "Answer key", "Offline file", "Delete"])
+                        "Answer key", "Offline file", "Stay-in-game rules", "Delete"])
         with tabs[0]:
             st.markdown(board_html(db.game_leaderboard(gid), None, "score", "pts",
                                    sub=lambda r: f"{r['plays']} play(s), "
@@ -864,6 +919,21 @@ if user["role"] == "teacher":
             st.download_button("Download for offline play", data=offline_file(gid, json.dumps(g["data"], sort_keys=True)),
                                file_name=offline_file_name(g["data"]), mime="text/html", type="primary")
         with tabs[6]:
+            st.caption("What happens when a student switches tabs or apps, leaves full screen or presses a "
+                       "screenshot key while playing. Every time is counted in \"Left the game\" on your dashboard. "
+                       "Projected Teams and Whole class games never use these rules.")
+            members = {r["student_id"]: f"{r['name']} ({r['username']})" for r in db.teacher_members(user["id"])}
+            with st.form(f"lock-{gid}"):
+                mode = st.radio("Rules", list(LOCKDOWN_MODES), format_func=LOCKDOWN_MODES.get,
+                                index=list(LOCKDOWN_MODES).index(g["data"].get("lockdown", "strict")))
+                exempt = st.multiselect("Students with no rules (for accommodations, e.g. screen reader or "
+                                        "translation app users)", list(members), format_func=members.get,
+                                        default=[s for s in g["data"].get("lockdown_exempt", []) if s in members])
+                if st.form_submit_button("Save rules"):
+                    db.set_lockdown(gid, mode, exempt)
+                    st.toast("Rules saved.")
+                    st.rerun()
+        with tabs[7]:
             st.warning("Deleting removes the game, its code and all of its scores. This cannot be undone.")
             sure = st.checkbox("Yes, delete this game", key=f"sure-{gid}")
             if st.button("Delete game", disabled=not sure, key=f"del-{gid}"):
@@ -951,8 +1021,8 @@ else:
             elif isinstance(result, dict) and result.get("run") and db.record_attempt(gid, me, result):
                 db.save_progress(gid, me, None)
                 st.toast(f"Score saved: {int(result.get('score', 0)):,} points!")
-            board = db.game_leaderboard(gid)
-            st.subheader("Leaderboard")
+            board = visible_board(db.game_leaderboard(gid), gid, me)
+            st.subheader("Leaderboard" if gid != SAMPLE_ID else "Your best score (practice game)")
             st.markdown(f"**{rank_message(board, me, 'score')}**")
             st.markdown(board_html(board, me, "score", "pts", sub=lambda r: f"{r['plays']} play(s)"), unsafe_allow_html=True)
             with st.expander("Play without internet"):
@@ -968,13 +1038,16 @@ else:
                 teachers.append(g["teacher_id"])
         for t in teachers:
             ranking = db.class_ranking(t)
-            st.subheader("Class ranking" if t else "Practice game ranking")
+            if not t:  # the practice game is shared by every school: only your own XP
+                ranking = [r for r in ranking if r["student_id"] == me]
+            st.subheader("Class ranking" if t else "Your practice game XP")
             st.markdown(f"**{rank_message(ranking, me, 'xp', 'XP')}**")
             st.markdown(board_html(ranking, me, "xp", "XP", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
         st.subheader("Game leaderboards")
         for g in joined_games:
             with st.expander(g["title"]):
-                st.markdown(board_html(db.game_leaderboard(g["id"]), me, "score", "pts"), unsafe_allow_html=True)
+                st.markdown(board_html(visible_board(db.game_leaderboard(g["id"]), g["id"], me), me, "score", "pts"),
+                            unsafe_allow_html=True)
 
 
     else:  # trophies

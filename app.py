@@ -1,6 +1,10 @@
-"""MathLaro - turn any math lesson into a classroom game.
+"""MathLaro - turn any math lesson into a classroom game (the older Flask version).
 
 Run:  python app.py   then open http://127.0.0.1:5050
+
+LOCAL USE ONLY. This version has no log-in: anyone who can reach it can make games (which costs
+API credits) and delete them. Do not put it on the internet; use the Streamlit app (streamlit_app.py)
+for real classes. It listens only on this computer (127.0.0.1) and never in debug mode.
 """
 
 import json
@@ -165,4 +169,4 @@ def add_scores(game_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5050)
+    app.run(host="127.0.0.1", port=5050, debug=False)

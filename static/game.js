@@ -240,37 +240,66 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && Focus.on &
 // screenshots, so this only makes copying harder: no selecting, copying, right-click or printing,
 // and the questions blur while the window is not in focus. Off when one screen is projected for a
 // whole class or for teams, since the teacher drives it.
+// The teacher picks the mode per game: "off"; "warn" (leaving is counted and the student is asked to
+// come back); "strict" (the default: lessons and practice only warn, but in a chapter quiz or the
+// final quiz the 3rd time the student leaves restarts that quiz). Students the teacher exempts get "off".
+const LOCK_MODE = ['off', 'warn', 'strict'].includes(G.lockdown) ? G.lockdown : 'strict';
 const Lockdown = {
-  enabled: !!window.PLAYER_NAME || !TEAM_MODE && !/^whole/i.test(G.play_mode || ''),
-  part: null, // {chapter: index or 'final', saved: snapshot taken when the part began}
+  enabled: LOCK_MODE !== 'off' && (!!window.PLAYER_NAME || !TEAM_MODE && !/^whole/i.test(G.play_mode || '')),
+  part: null, // {chapter: index or 'final', quiz: try number while in a quiz, warnings, saved}
   tripping: false,
   guard(chapter) {
     if (!this.enabled) return;
-    this.part = {chapter, saved: JSON.parse(JSON.stringify(snapshot(chapter === 'final' ? CHAPTERS.length : chapter)))};
+    this.part = {chapter, quiz: 0, warnings: 0, saved: null};
     document.documentElement.classList.add('lockdown');
   },
+  // A quiz starts: remember the game as it is, so a restart puts the quiz back to its start.
+  quiz(ci, attempt) {
+    if (!this.enabled) return;
+    const chapter = ci === null ? 'final' : ci;
+    this.part = {chapter, quiz: attempt, warnings: 0,
+                 saved: JSON.parse(JSON.stringify(snapshot(ci === null ? CHAPTERS.length : ci)))};
+    document.documentElement.classList.add('lockdown');
+  },
+  quizDone() { if (this.part) { this.part.quiz = 0; this.part.saved = null; } },
   release() { this.part = null; document.documentElement.classList.remove('lockdown', 'privacy-blur'); },
   trip(reason) {
     if (!this.part || this.tripping) return;
     this.tripping = true;
-    const {chapter, saved} = this.part;
-    const left = (state.left || 0) + 1;
+    setTimeout(() => { this.tripping = false; }, 300);
+    state.left = (state.left || 0) + 1;
+    const how = reason === 'fullscreen' ? 'You left full screen' : reason === 'keys' ? 'Screenshots are not allowed' : 'You left the game';
+    const strictQuiz = LOCK_MODE === 'strict' && this.part.quiz && this.part.saved;
+    if (!strictQuiz || ++this.part.warnings < 3) return this.warn(how, strictQuiz ? 3 - this.part.warnings : 0);
+    const {chapter, quiz, saved} = this.part;
+    const left = state.left;
     this.part = null;
     if (typeof stopActiveGame === 'function') stopActiveGame();
     clearInterval(clockId); Narrator.stop();
     restore(saved);
     state.left = left;
-    if (chapter === 'final') { state.matchDone = false; state.bossBeaten = false; }
-    const where = chapter === 'final' ? 'The field journal and final battle start' : `Chapter ${chapter + 1} starts`;
-    const how = reason === 'fullscreen' ? 'You left full screen' : reason === 'keys' ? 'Screenshots are not allowed' : 'You left the game';
-    screen(`<div class="lockdown-note"><div class="medal">${ICON.bolt}</div><h2>${how}.</h2><p class="big-line">${where} again.</p>
-      <p>To keep the game fair, switching tabs or apps, leaving full screen or taking screenshots restarts this part.
-      Your points go back to what you had when it began. Your teacher can see how many times you left.</p>
-      <button class="btn primary big" id="relock">Go back to full screen and restart</button></div>`, 'lockdown-screen');
+    const which = chapter === 'final' ? 'The final quiz' : `The Chapter ${chapter + 1} quiz`;
+    screen(`<div class="lockdown-note"><div class="medal">${ICON.bolt}</div><h2>${how}.</h2><p class="big-line">${which} starts again.</p>
+      <p>You left the quiz 3 times, so it starts over to keep it fair. Your points go back to what you had
+      when the quiz began. Your teacher can see how many times you left.</p>
+      <button class="btn primary big" id="relock">Go back to full screen and restart the quiz</button></div>`, 'lockdown-screen');
     document.documentElement.classList.remove('lockdown', 'privacy-blur');
     sfx.wrong();
-    byId('relock').onclick = () => { sfx.click(); Focus.enter(); chapter === 'final' ? showMatching() : showChapter(chapter); };
-    setTimeout(() => { this.tripping = false; }, 300);
+    byId('relock').onclick = () => { sfx.click(); Focus.enter(); quizIntro(chapter === 'final' ? null : chapter, quiz); };
+  },
+  // A gentle notice over the game: nothing is lost.
+  warn(how, chancesLeft) {
+    document.querySelector('.lockdown-warn')?.remove();
+    const box = document.createElement('div');
+    box.className = 'lockdown-warn';
+    box.setAttribute('role', 'alertdialog');
+    box.innerHTML = `<div class="lockdown-note"><h2>${how}. Stay in the game, please.</h2>
+      <p>${chancesLeft ? `If you leave the quiz ${chancesLeft === 1 ? 'one more time' : `${chancesLeft} more times`}, it starts over.`
+        : 'Your teacher can see how many times you left.'}</p>
+      <button class="btn primary big">Keep playing</button></div>`;
+    document.body.appendChild(box);
+    box.querySelector('button').onclick = () => { sfx.click(); Focus.enter(); box.remove(); };
+    box.querySelector('button').focus();
   },
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) Lockdown.trip('away'); });
@@ -464,7 +493,7 @@ function start() {
       <button class="btn ghost small" id="restart">Start over from the beginning</button></div>` : teamInputs}
     <div id="hof-preview"></div>
     ${saved ? '' : '<button class="btn primary big" id="go">Begin the story</button>'}
-    ${Lockdown.enabled ? '<p class="muted fs-note"><b>Stay in the game:</b> switching tabs or apps, leaving full screen or taking screenshots restarts the chapter you are on.</p>' : ''}
+    ${Lockdown.enabled ? `<p class="muted fs-note"><b>Stay in the game:</b> your teacher can see when you switch tabs or apps, leave full screen or take screenshots.${LOCK_MODE === 'strict' ? ' Leaving a quiz 3 times starts that quiz over.' : ''}</p>` : ''}
     <p class="muted fs-note">The game opens in full screen so nothing distracts you. Press <b>Esc</b> or <b>Exit full screen</b> (top right) to leave.</p>`, 'title-screen');
   loadHallOfFame().then(list => {
     if (list.length) document.getElementById('hof-preview').innerHTML =
@@ -584,8 +613,9 @@ function quizIntro(ci, attempt) {
     const qs = (attempt > 1 ? shuffle(list) : list).map(q => ({...q,
       skill: q.skill || (final ? 'Final quiz' : chTitle(C))}));
     const run = {correct: 0};
+    Lockdown.quiz(ci, attempt);
     const ask = i => {
-      if (i >= qs.length) return quizResult(ci, attempt, run.correct, qs.length);
+      if (i >= qs.length) { Lockdown.quizDone(); return quizResult(ci, attempt, run.correct, qs.length); }
       if (attempt === 1) advance();
       askOne(qs[i], {label: final ? 'Final quiz' : `Chapter ${ci + 1} quiz`, quiz: final ? 'final' : 'chapter',
                      quizTry: attempt, levelIndex: final ? undefined : ci, num: i + 1, of: qs.length},
@@ -2087,7 +2117,7 @@ async function finale() {
     <div class="lesson-card"><h3>Let's talk about it</h3>
       <ol>${G.reflection_questions.map(q => `<li>${esc(q)}</li>`).join('')}</ol></div>
     ${G.sources && G.sources.length ? `<details class="sources"><summary>Sources used</summary><ul>${
-      G.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join('')}</ul></details>` : ''}
+      G.sources.filter(s => /^https?:\/\//i.test(s.url || '')).map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></li>`).join('')}</ul></details>` : ''}
     <button class="btn primary big" onclick="location.reload()">Play again</button>`);
   if (canUpload) document.getElementById('save-results').onclick = () => saveResultsFile(result);
   document.getElementById('progress').style.width = '100%';

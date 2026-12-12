@@ -6,6 +6,7 @@ dashboard tables, and answers only from that summary.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 import anthropic
@@ -19,6 +20,7 @@ SYSTEM = """You are MathLaro's class assistant. You help a math teacher in the P
 their students' progress in MathLaro, a math story game. Many students are behind grade level.
 
 How to answer:
+- Students are named "Student 1", "Student 2" and so on. Always use exactly these labels for them.
 - Use ONLY the class data below. Quote the real numbers (first-try %, number of answers, names).
   If the data cannot answer the question, say so plainly and say what data would help.
 - Be careful with small numbers: if a student or skill has fewer than 3 answers, say it is too early to judge.
@@ -41,8 +43,46 @@ def _pct(v) -> str:
     return "-" if v is None or pd.isna(v) else f"{int(v)}%"
 
 
-def class_context(d: dict[str, pd.DataFrame], students: pd.DataFrame, max_students: int = 80) -> str:
-    """A compact plain-text summary of the class for the model."""
+# ------------------------------------------------------------------ student names stay here
+# The AI does not need real names to find patterns, so names are swapped for "Student 1",
+# "Student 2"... before anything is sent, and swapped back in the answer the teacher reads.
+def alias_map(names) -> dict[str, str]:
+    """{real name: alias}. First names that belong to only one student are mapped too, so a
+    teacher's question like "How is Juan doing?" is covered."""
+    full = sorted({str(n).strip() for n in names if str(n).strip()})
+    out = {n: f"Student {i}" for i, n in enumerate(full, 1)}
+    firsts: dict[str, list[str]] = {}
+    for n in full:
+        firsts.setdefault(n.split()[0], []).append(n)
+    for first, owners in firsts.items():
+        if len(owners) == 1 and first not in out and len(first) > 2:
+            out[first] = out[owners[0]]
+    return out
+
+
+def _swap(text: str, mapping: dict[str, str]) -> str:
+    if not mapping or not text:
+        return text
+    keys = sorted(mapping, key=len, reverse=True)
+    pattern = re.compile(r"(?<!\w)(" + "|".join(re.escape(k) for k in keys) + r")(?!\w)")
+    return pattern.sub(lambda m: mapping[m.group(1)], text)
+
+
+def hide_names(text: str, mapping: dict[str, str]) -> str:
+    return _swap(text, mapping)
+
+
+def show_names(text: str, mapping: dict[str, str]) -> str:
+    back: dict[str, str] = {}
+    for real, alias in mapping.items():  # the full name wins over a first name
+        if len(real) > len(back.get(alias, "")):
+            back[alias] = real
+    return _swap(text, back)
+
+
+def class_context(d: dict[str, pd.DataFrame], students: pd.DataFrame, max_students: int = 80,
+                  mapping: dict[str, str] | None = None) -> str:
+    """A compact plain-text summary of the class for the model (names replaced when mapping is given)."""
     ans, att = d["answers"], d["attempts"]
     out = []
     games = sorted(set(d["roster"].title))
@@ -99,13 +139,32 @@ def class_context(d: dict[str, pd.DataFrame], students: pd.DataFrame, max_studen
     if len(att):
         out.append(f"\nScores: average best score {round(att.groupby(['student_id', 'game_id']).score.max().mean())}, "
                    f"bosses beaten in {int(att.boss.sum())} of {len(att)} plays.")
-    return "\n".join(out)
+    return hide_names("\n".join(out), mapping or {})
 
 
-def ask(question: str, history: list[dict], context: str, scope: str = "") -> Iterator[str]:
-    """Streams Claude's answer. history = earlier [{'role','content'}] turns."""
+def ask(question: str, history: list[dict], context: str, scope: str = "",
+        mapping: dict[str, str] | None = None) -> Iterator[str]:
+    """Streams Claude's answer, with real names put back. history = earlier [{'role','content'}] turns."""
+    mapping = mapping or {}
     system = SYSTEM.format(when=dashboard.generated_at(), scope=f", {scope}" if scope else "", data=context)
-    messages = [*history[-10:], {"role": "user", "content": question}]
+    messages = [*({"role": m["role"], "content": hide_names(m["content"], mapping)} for m in history[-10:]),
+                {"role": "user", "content": hide_names(question, mapping)}]
+    yield from _with_names(_stream(system, messages), mapping)
+
+
+def _with_names(chunks: Iterator[str], mapping: dict[str, str]) -> Iterator[str]:
+    """Puts real names back. Text is passed on a line at a time so an alias is never split."""
+    buf = ""
+    for chunk in chunks:
+        buf += chunk
+        if "\n" in buf:
+            done, buf = buf.rsplit("\n", 1)
+            yield show_names(done + "\n", mapping)
+    if buf:
+        yield show_names(buf, mapping)
+
+
+def _stream(system: str, messages: list[dict]) -> Iterator[str]:
     client = anthropic.Anthropic()
     with client.messages.stream(
         model=MODEL,

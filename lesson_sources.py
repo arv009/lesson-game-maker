@@ -36,18 +36,29 @@ def _xml_text(xml: str, tag: str, para: str) -> str:
     return unescape("".join(t or nl for t, nl in parts))
 
 
+MAX_UNZIPPED = 20_000_000  # bytes per part inside a .pptx/.docx: a small file can unzip into gigabytes
+
+
+def _read(z: zipfile.ZipFile, name: str) -> str:
+    """One part of an Office file as text, refusing parts that unzip into something huge (a zip bomb)."""
+    if z.getinfo(name).file_size > MAX_UNZIPPED:
+        raise ValueError("This file has a part that is too big to read.")
+    with z.open(name) as f:
+        return f.read(MAX_UNZIPPED + 1)[:MAX_UNZIPPED].decode("utf8", "ignore")
+
+
 def _pptx(data: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         def num(name):
             return int(re.search(r"(\d+)\.xml$", name).group(1))
-        slides = sorted((n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=num)
+        slides = sorted((n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=num)[:300]
         notes = {num(n): n for n in z.namelist() if re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", n)}
         out = []
         for name in slides:
-            text = _clean(_xml_text(z.read(name).decode("utf8", "ignore"), "a:t", "a:p"))
+            text = _clean(_xml_text(_read(z, name), "a:t", "a:p"))
             note = ""
             if num(name) in notes:  # speaker notes often hold the real explanation
-                note = _clean(_xml_text(z.read(notes[num(name)]).decode("utf8", "ignore"), "a:t", "a:p"))
+                note = _clean(_xml_text(_read(z, notes[num(name)]), "a:t", "a:p"))
                 note = re.sub(r"^\d+$", "", note, flags=re.M).strip()  # the slide number in the notes page
             if text or note:
                 out.append(f"[Slide {num(name)}]\n{text}" + (f"\nNotes: {note}" if note else ""))
@@ -56,7 +67,7 @@ def _pptx(data: bytes) -> str:
 
 def _docx(data: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        return _xml_text(z.read("word/document.xml").decode("utf8", "ignore"), "w:t", "w:p")
+        return _xml_text(_read(z, "word/document.xml"), "w:t", "w:p")
 
 
 def _pdf(data: bytes) -> str:
@@ -174,6 +185,7 @@ def combine(notes: str, parts: list[tuple[str, str]]) -> str:
     """Teacher's typed notes plus each material, under its own heading, kept within MAX_CHARS_ALL."""
     out = [notes.strip()[:8000]] if notes.strip() else []
     share = (MAX_CHARS_ALL - len(out[0]) if out else MAX_CHARS_ALL) // max(1, len(parts)) - 100
-    for label, text in parts:  # each material gets a fair share of the space
-        out.append(f"\n=== From {label} ===\n{text[:share]}")
+    for label, text in parts:  # each material gets a fair share of the space, fenced off as quoted content
+        safe = re.sub(r"</?material", "(material", text[:share], flags=re.I)
+        out.append(f'\n<material from="{label.replace(chr(34), chr(39))}">\n{safe}\n</material>')
     return "\n".join(out)[:MAX_CHARS_ALL]

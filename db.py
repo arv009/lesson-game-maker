@@ -59,6 +59,10 @@ def _add_missing_columns() -> None:
             c.execute(text("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"))
         if "must_change" not in user_cols:  # 1 = signed in with a temporary password from the teacher
             c.execute(text("ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0"))
+        if "temp_expires" not in user_cols:  # when a teacher's temporary password stops working
+            c.execute(text("ALTER TABLE users ADD COLUMN temp_expires BIGINT NOT NULL DEFAULT 0"))
+        if "session_ver" not in user_cols:  # +1 on a password change: other signed-in devices are signed out
+            c.execute(text("ALTER TABLE users ADD COLUMN session_ver INTEGER NOT NULL DEFAULT 0"))
         if "recovery" not in user_cols:  # hash of a teacher's one-time recovery code
             c.execute(text("ALTER TABLE users ADD COLUMN recovery TEXT NOT NULL DEFAULT ''"))
         att_cols = {c["name"] for c in inspect(_engine).get_columns("attempts")}
@@ -110,6 +114,13 @@ def _create_tables() -> None:
         c.execute(text("""CREATE TABLE IF NOT EXISTS dropped (
             teacher_id TEXT NOT NULL, student_id TEXT NOT NULL, dropped BIGINT NOT NULL,
             PRIMARY KEY (teacher_id, student_id))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS login_fails (
+            username TEXT PRIMARY KEY, fails INTEGER NOT NULL, until BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS password_resets (
+            id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL, student_id TEXT NOT NULL, created BIGINT NOT NULL)"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS ai_usage (
+            teacher_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL,
+            PRIMARY KEY (teacher_id, day, kind))"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
             student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
             PRIMARY KEY (student_id, game_id))"""))
@@ -163,16 +174,61 @@ def delete_account(user_id: str) -> None:
     _run("DELETE FROM users WHERE id = :id", id=user_id)
 
 
+MIN_PASSWORD = 6
+
+
+def login_wait(username: str) -> int:
+    """Seconds this username must wait before trying again (after too many wrong passwords)."""
+    rows = _rows("SELECT until FROM login_fails WHERE username = :u", u=username.strip().lower())
+    return max(0, int(rows[0]["until"]) - int(time.time())) if rows else 0
+
+
+def _failed_login(username: str) -> None:
+    """5 wrong tries: wait 1 minute. 10 or more: wait 15 minutes."""
+    rows = _rows("SELECT fails FROM login_fails WHERE username = :u", u=username)
+    fails = (int(rows[0]["fails"]) if rows else 0) + 1
+    wait = 900 if fails >= 10 else 60 if fails % 5 == 0 else 0
+    _run("DELETE FROM login_fails WHERE username = :u", u=username)
+    _run("INSERT INTO login_fails (username, fails, until) VALUES (:u, :f, :t)",
+         u=username, f=fails, t=int(time.time()) + wait)
+
+
 def login(username: str, password: str) -> dict | None:
-    rows = _rows("SELECT * FROM users WHERE username = :u", u=username.strip().lower())
+    """The user, or None for a wrong password, a username that is waiting (login_wait) or an
+    expired temporary password (temp_expired tells which)."""
+    username = username.strip().lower()
+    if login_wait(username):
+        return None
+    rows = _rows("SELECT * FROM users WHERE username = :u", u=username)
     if not rows:
+        _failed_login(username)
         return None
     salt = rows[0]["pw_hash"].split("$", 1)[0]
     if not hmac.compare_digest(_hash(password, salt), rows[0]["pw_hash"]):
+        _failed_login(username)
         return None
+    _run("DELETE FROM login_fails WHERE username = :u", u=username)
+    if rows[0].get("must_change") and int(rows[0].get("temp_expires") or 0) < time.time():
+        return None  # a teacher's temporary password older than 24 hours
     user = {k: rows[0].get(k) or "" for k in ("id", "username", "name", "role", "avatar", "photo")}
     user["must_change"] = bool(rows[0].get("must_change"))
+    user["session_ver"] = int(rows[0].get("session_ver") or 0)
+    if user["must_change"]:
+        last = _rows("SELECT r.created, u.name FROM password_resets r JOIN users u ON u.id = r.teacher_id "
+                     "WHERE r.student_id = :s ORDER BY r.created DESC", s=user["id"])
+        user["reset_by"] = (last[0]["name"], int(last[0]["created"])) if last else None
     return user
+
+
+def temp_expired(username: str) -> bool:
+    rows = _rows("SELECT must_change, temp_expires FROM users WHERE username = :u", u=username.strip().lower())
+    return bool(rows and rows[0]["must_change"] and int(rows[0]["temp_expires"] or 0) < time.time())
+
+
+def session_valid(user: dict) -> bool:
+    """False once the account is deleted or its password changed on another device."""
+    rows = _rows("SELECT session_ver FROM users WHERE id = :id", id=user.get("id", ""))
+    return bool(rows) and int(rows[0]["session_ver"] or 0) == int(user.get("session_ver") or 0)
 
 
 # ------------------------------------------------------------------ forgotten passwords
@@ -183,23 +239,65 @@ TEMP_WORDS = ["mangga", "saging", "bayabas", "kalamansi", "niyog", "papaya", "la
 
 
 def _check_password(password: str) -> None:
-    if len(password) < 4:
-        raise ValueError("Password must be at least 4 characters.")
+    if len(password) < MIN_PASSWORD:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD} characters.")
 
 
-def change_password(user_id: str, new_password: str) -> None:
+def change_password(user_id: str, new_password: str) -> int:
+    """Sets a new password and signs the account out everywhere else. Returns the new session version."""
     _check_password(new_password)
-    _run("UPDATE users SET pw_hash = :p, must_change = 0 WHERE id = :id", p=_hash(new_password), id=user_id)
+    _run("UPDATE users SET pw_hash = :p, must_change = 0, temp_expires = 0, session_ver = session_ver + 1 "
+         "WHERE id = :id", p=_hash(new_password), id=user_id)
+    rows = _rows("SELECT session_ver FROM users WHERE id = :id", id=user_id)
+    return int(rows[0]["session_ver"]) if rows else 0
 
 
 def reset_student_password(teacher_id: str, student_id: str) -> str:
-    """A teacher gives one of their students a temporary password. Returns it."""
-    if student_id not in {r["student_id"] for r in teacher_students(teacher_id)}:
-        raise ValueError("You can only reset the password of a student in your games or sections.")
-    temp = f"{secrets.choice(TEMP_WORDS)}{secrets.randbelow(9000) + 1000}"
-    _run("UPDATE users SET pw_hash = :p, must_change = 1 WHERE id = :id AND role = 'student'",
-         p=_hash(temp), id=student_id)
+    """A teacher gives a student in one of their sections a temporary password (good for 24 hours).
+    Every reset is recorded, and the student is told who reset it and when."""
+    if student_id not in {r["student_id"] for r in teacher_members(teacher_id)}:
+        raise ValueError("You can only reset the password of a student in one of your sections.")
+    temp = f"{secrets.choice(TEMP_WORDS)}-{secrets.choice(TEMP_WORDS)}-{secrets.randbelow(9000) + 1000}"
+    now = int(time.time())
+    _run("UPDATE users SET pw_hash = :p, must_change = 1, temp_expires = :e, session_ver = session_ver + 1 "
+         "WHERE id = :id AND role = 'student'", p=_hash(temp), e=now + 86400, id=student_id)
+    _run("INSERT INTO password_resets (id, teacher_id, student_id, created) VALUES (:id, :t, :s, :c)",
+         id=uuid.uuid4().hex, t=teacher_id, s=student_id, c=now)
+    _run("DELETE FROM login_fails WHERE username = (SELECT username FROM users WHERE id = :id)", id=student_id)
     return temp
+
+
+# ------------------------------------------------------------------ daily AI limits
+AI_LIMITS = {"game": int(os.environ.get("AI_GAMES_PER_DAY", "5") or 5),
+             "question": int(os.environ.get("AI_QUESTIONS_PER_DAY", "50") or 50)}
+
+
+def _today() -> str:
+    from datetime import datetime as _dt
+    return _dt.now(PH).strftime("%Y-%m-%d")
+
+
+def ai_left(teacher_id: str, kind: str) -> int:
+    rows = _rows("SELECT n FROM ai_usage WHERE teacher_id = :t AND day = :d AND kind = :k",
+                 t=teacher_id, d=_today(), k=kind)
+    return max(0, AI_LIMITS[kind] - (int(rows[0]["n"]) if rows else 0))
+
+
+def use_ai(teacher_id: str, kind: str) -> None:
+    """Counts one AI use. Raises ValueError when today's limit is used up."""
+    if ai_left(teacher_id, kind) <= 0:
+        what = "games" if kind == "game" else "AI questions"
+        raise ValueError(f"You have used today's {AI_LIMITS[kind]} {what}. You can make more tomorrow.")
+    day = _today()
+    with engine().begin() as c:
+        n = c.execute(text("SELECT n FROM ai_usage WHERE teacher_id = :t AND day = :d AND kind = :k"),
+                      {"t": teacher_id, "d": day, "k": kind}).scalar()
+        if n is None:
+            c.execute(text("INSERT INTO ai_usage (teacher_id, day, kind, n) VALUES (:t, :d, :k, 1)"),
+                      {"t": teacher_id, "d": day, "k": kind})
+        else:
+            c.execute(text("UPDATE ai_usage SET n = n + 1 WHERE teacher_id = :t AND day = :d AND kind = :k"),
+                      {"t": teacher_id, "d": day, "k": kind})
 
 
 def new_recovery_code(user_id: str) -> str:
@@ -218,14 +316,20 @@ def reset_with_recovery(username: str, code: str, new_password: str) -> str | No
     """A teacher who forgot their password: the recovery code sets a new password.
     Returns a fresh recovery code (the used one stops working), or None if the code is wrong."""
     _check_password(new_password)
-    rows = _rows("SELECT id, recovery FROM users WHERE username = :u AND role = 'teacher'", u=username.strip().lower())
+    username = username.strip().lower()
+    if login_wait(username):
+        return None
+    rows = _rows("SELECT id, recovery FROM users WHERE username = :u AND role = 'teacher'", u=username)
     raw = code.upper().replace("-", "").replace(" ", "")
     if not rows or not rows[0]["recovery"] or not raw:
+        _failed_login(username)
         return None
     salt = rows[0]["recovery"].split("$", 1)[0]
     if not hmac.compare_digest(_hash(raw, salt), rows[0]["recovery"]):
+        _failed_login(username)
         return None
     change_password(rows[0]["id"], new_password)
+    _run("DELETE FROM login_fails WHERE username = :u", u=username.strip().lower())
     return new_recovery_code(rows[0]["id"])
 
 
@@ -289,12 +393,26 @@ def set_open(game_id: str, is_open: bool) -> None:
     _run("UPDATE games SET is_open = :o WHERE id = :id", o=int(is_open), id=game_id)
 
 
+def set_lockdown(game_id: str, mode: str, exempt: list[str]) -> None:
+    """Stay-in-the-game rules for one game: off, warn or strict, and students who are exempt."""
+    game = get_game(game_id)
+    if not game or mode not in ("off", "warn", "strict"):
+        return
+    data = {**game["data"], "lockdown": mode, "lockdown_exempt": [str(s) for s in exempt][:500]}
+    _run("UPDATE games SET data = :d WHERE id = :id", d=json.dumps(data, ensure_ascii=False), id=game_id)
+
+
 def delete_game(game_id: str) -> None:
     for table, col in (("progress", "game_id"), ("quiz_results", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
 # ------------------------------------------------------------------ students
+def find_section(code: str) -> dict | None:
+    rows = _rows("SELECT * FROM sections WHERE code = :c", c=code.strip().upper().replace(" ", ""))
+    return rows[0] if rows else None
+
+
 def join_by_code(student_id: str, code: str) -> dict:
     """Joins a game, or a section when the code is a section code (then returns {"section": name})."""
     code = code.strip().upper().replace(" ", "")
@@ -319,18 +437,52 @@ def student_games(student_id: str) -> list[dict]:
     return [_game_row(r) for r in rows]
 
 
+def _num(v, default: int = 0) -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def check_result(game_data: dict, r: dict) -> dict:
+    """The game is graded in the student's browser, so a result could be edited before it is sent.
+    This keeps only answers to questions that are really in the game, recounts right answers from
+    them, and caps the score at the most points those answers could earn. Returns a cleaned copy."""
+    known = _questions_in(game_data or {}, set())
+    answers = [a for a in (r.get("answers") if isinstance(r.get("answers"), list) else [])[:2000]
+               if isinstance(a, dict) and str(a.get("question", ""))[:300].strip() in known]
+    right = [a for a in answers if a.get("correct")]
+    answered = min(max(0, _num(r.get("answered"))), len(answers))
+    correct = min(max(0, _num(r.get("correct"))), len(right), answered)
+    # A right first answer earns at most 250 (100 + 50 speed + 100 streak), more in the boss and with
+    # arcade coins; a later try 50. The ceiling is set well above that so honest scores are never cut.
+    # Bonuses: 200 per perfect chapter, 300 per perfect quiz, 500 for the boss, the matching round.
+    most = sum((900 if a.get("boss") else 600) if a.get("first_try") else 200 for a in right)  # generous ceiling
+    boss = bool(r.get("boss")) and any(a.get("boss") for a in right)
+    # bonuses only for chapters and quizzes the student really answered right
+    chapters = {a.get("chapter") for a in right if not a.get("quiz") and a.get("chapter") is not None}
+    quizzes = {(a.get("quiz"), a.get("chapter")) for a in right if a.get("quiz")}
+    most += 200 * len(chapters) + 300 * len(quizzes) + (500 if boss else 0) + (600 if right else 0)
+    score = max(0, min(_num(r.get("score")), most, 100_000))
+    return {**r, "answers": answers, "answered": answered, "correct": correct, "score": score, "boss": boss,
+            "stars": max(0, min(_num(r.get("stars")), 3)),
+            "best_streak": max(0, min(_num(r.get("best_streak")), correct)),
+            "hints": max(0, min(_num(r.get("hints")), answered))}
+
+
 def record_attempt(game_id: str, student_id: str, r: dict, offline: bool = False, when: int | None = None) -> bool:
     """Saves one finished play-through. Returns False if it was already saved."""
     run_id = str(r.get("run", ""))[:60]
     if not run_id or _rows("SELECT id FROM attempts WHERE run_id = :r", r=run_id):
         return False
+    game = get_game(game_id)
+    r = check_result(game["data"] if game else {}, r)
     _run("INSERT INTO attempts (id, run_id, game_id, student_id, score, correct, answered, best_streak, "
          "stars, boss, hints, created, offline, left_game) "
          "VALUES (:id, :run, :g, :s, :score, :c, :a, :bs, :st, :b, :h, :t, :off, :left)",
          id=uuid.uuid4().hex, run=run_id, g=game_id, s=student_id,
-         score=max(0, min(int(r.get("score", 0)), 100_000)), c=int(r.get("correct", 0)),
-         a=int(r.get("answered", 0)), bs=int(r.get("best_streak", 0)), st=int(r.get("stars", 0)),
-         b=int(bool(r.get("boss"))), h=int(r.get("hints", 0)), t=when or int(time.time()), off=int(offline),
+         score=r["score"], c=r["correct"], a=r["answered"], bs=r["best_streak"], st=r["stars"],
+         b=int(r["boss"]), h=r["hints"], t=when or int(time.time()), off=int(offline),
          left=max(0, min(int(r.get("left", 0) or 0), 999)))
     _save_answers(run_id, game_id, student_id, r.get("answers"))
     _save_quizzes(run_id, game_id, student_id, r.get("quizzes"))
@@ -522,18 +674,6 @@ def student_sections(student_id: str) -> list[dict]:
     return _rows("""SELECT s.id, s.name, s.teacher_id, u.name AS teacher FROM section_members m
             JOIN sections s ON s.id = m.section_id JOIN users u ON u.id = m.teacher_id
             WHERE m.student_id = :s ORDER BY s.name""", s=student_id)
-
-
-def all_sections() -> list[dict]:
-    """Every section of every teacher, for students to pick from."""
-    return _rows("""SELECT s.id, s.name, s.teacher_id, u.name AS teacher FROM sections s
-            JOIN users u ON u.id = s.teacher_id ORDER BY s.name, u.name""")
-
-
-def join_section(student_id: str, section_id: str) -> None:
-    rows = _rows("SELECT teacher_id FROM sections WHERE id = :id", id=section_id)
-    if rows:
-        set_section(rows[0]["teacher_id"], student_id, section_id)
 
 
 # ------------------------------------------------------------------ save and continue

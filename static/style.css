@@ -449,3 +449,10 @@ html.privacy-blur #stage { filter: blur(14px); transition: filter .1s; }
   html.lockdown body::after { content: 'Printing is turned off during the game.'; visibility: visible; display: block; padding: 2em; font: 700 20px Arial, sans-serif; }
 }
 .lockdown-note .medal svg { fill: #fff; }
+
+/* gentle lockdown notice over the game (nothing is lost) */
+.lockdown-warn { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 20, 60, .72); padding: 1em; }
+.lockdown-warn .lockdown-note { background: #fff; color: #111827; border-radius: 16px; max-width: 460px;
+  border-top: 6px solid #F9423A; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.lockdown-warn h2 { font-size: 1.25em; margin: .3em 0; }
