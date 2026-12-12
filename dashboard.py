@@ -29,7 +29,7 @@ NO_SECTION = "none"
 def load(teacher_id: str, game_id: str | None = None, section: str | None = None) -> dict[str, pd.DataFrame]:
     """section: None = every student, NO_SECTION = students in no section, else a section id."""
     roster = pd.DataFrame(db.teacher_roster(teacher_id),
-                          columns=["student_id", "name", "avatar", "username", "game_id", "title", "joined"])
+                          columns=["student_id", "name", "photo", "username", "game_id", "title", "joined"])
     attempts = pd.DataFrame(db.teacher_attempts(teacher_id),
                             columns=["run_id", "game_id", "title", "student_id", "name", "score", "correct",
                                      "answered", "best_streak", "stars", "boss", "hints", "created", "offline"])
@@ -42,7 +42,7 @@ def load(teacher_id: str, game_id: str | None = None, section: str | None = None
                                     "correct", "total", "pct", "passed", "created"])
     progress = pd.DataFrame(db.teacher_progress(teacher_id), columns=["student_id", "game_id", "data", "updated"])
     members = pd.DataFrame(db.teacher_members(teacher_id),
-                           columns=["student_id", "name", "avatar", "username", "section_id", "section"])
+                           columns=["student_id", "name", "photo", "username", "section_id", "section"])
     # quizzes taken in games the student has not finished yet (kept in their saved progress)
     extra = []
     for _, pr in progress.iterrows():
@@ -101,11 +101,11 @@ def status_of(mastery: float | None, played: bool) -> str:
 
 def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
     roster, attempts, answers = d["roster"], d["attempts"], d["answers"]
-    people = roster.groupby("student_id").agg(name=("name", "first"), avatar=("avatar", "first"),
+    people = roster.groupby("student_id").agg(name=("name", "first"), photo=("photo", "first"),
                                                joined=("game_id", "nunique"))
-    members = d.get("members", pd.DataFrame(columns=["student_id", "name", "avatar", "section"]))
+    members = d.get("members", pd.DataFrame(columns=["student_id", "name", "photo", "section"]))
     # students in a section who have not joined a game yet still show (as Not started)
-    extra = members[~members.student_id.isin(people.index)].set_index("student_id")[["name", "avatar"]].assign(joined=0)
+    extra = members[~members.student_id.isin(people.index)].set_index("student_id")[["name", "photo"]].assign(joined=0)
     people = pd.concat([people, extra])
     section_of = dict(zip(members.student_id, members.section))
     rows = []
@@ -137,7 +137,7 @@ def students_table(d: dict[str, pd.DataFrame]) -> pd.DataFrame:
             except (ValueError, KeyError, IndexError):
                 pass
         rows.append({
-            "Hero": avatars.uri(avatars.pick({"avatar": p["avatar"], "id": sid})),
+            "Hero": avatars.user_uri({"photo": p["photo"] if isinstance(p["photo"], str) else "", "id": sid, "name": p["name"]}),
             "Student": p["name"],
             "Section": section_of.get(sid, ""),
             "Status": status_of(mastery, len(a) > 0 or len(ans) > 0),

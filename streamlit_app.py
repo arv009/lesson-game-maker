@@ -23,7 +23,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 BASE = Path(__file__).parent
-st.set_page_config(page_title="MathLaro", layout="wide")
+st.set_page_config(page_title="MathLaro", layout="wide", initial_sidebar_state="expanded")
 
 # Settings come from Streamlit secrets when deployed, or the environment when local.
 for name in ("ANTHROPIC_API_KEY", "DATABASE_URL", "TEACHER_SIGNUP_CODE"):
@@ -153,7 +153,7 @@ def board_html(rows: list[dict], me: str | None, value: str, label: str, sub=Non
         mine = " me" if r.get("student_id") == me else ""
         medal = f'<span class="lb-medal {MEDALS[i]}">{i}</span>' if i in MEDALS else f'<span class="lb-rank">{i}</span>'
         extra = f'<small>{escape(sub(r))}</small>' if sub else ""
-        out.append(f'<div class="lb-row{mine}">{medal}{avatars.img(avatars.pick(r), 38, "lb-av")}<span class="lb-name">{escape(r["name"])}'
+        out.append(f'<div class="lb-row{mine}">{medal}{avatars.user_img(r, 38, "lb-av")}<span class="lb-name">{escape(r["name"])}'
                    f'{" (you)" if mine else ""}{extra}</span><b>{r[value]:,}</b><span class="lb-unit">{label}</span></div>')
     return f'<div class="lb">{"".join(out)}</div>'
 
@@ -190,6 +190,12 @@ div[role="radiogroup"] label { background: #f3f4f6; border-radius: 999px; paddin
 div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #0038A8, #2563c9); color: #fff; }
 div[role="radiogroup"] label:has(input:checked) p { color: #fff !important; }
 div[role="radiogroup"] label > div:first-child { display: none; }
+[data-testid="stSidebar"] { background: linear-gradient(180deg, #0b1f4d, #002a80); }
+[data-testid="stSidebar"] div[role="radiogroup"] { flex-direction: column; gap: .4rem; }
+[data-testid="stSidebar"] div[role="radiogroup"] label { width: 100%; background: rgba(255,255,255,.1); color: #fff; border-radius: 12px; }
+[data-testid="stSidebar"] div[role="radiogroup"] label p { color: #fff !important; font-size: 1rem; }
+[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #F9423A, #f97316); }
+.side-brand { color: #fff; font-size: 1.6rem; font-weight: 900; margin: 0 0 .8rem .3rem; letter-spacing: .02em; }
 .code-card { background: #111827; color: #fff; border-radius: 16px; padding: 1.2rem 1.6rem; text-align: center; }
 .code-card .code { font-size: 3.4rem; font-weight: 900; letter-spacing: .25em; color: #fde68a; font-family: ui-monospace, monospace; }
 .code-card p { margin: .2rem 0; opacity: .85; }
@@ -218,15 +224,11 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .bdg .ic { width: 2.2rem; height: 2.2rem; margin: 0 auto .3rem; border-radius: 50%; background: linear-gradient(135deg, #facc15, #f97316); }
 .bdg.locked .ic { background: #d1d5db; }
 .lb-av { border-radius: 50%; flex-shrink: 0; }
-.player-card .hero-pic { width: 5.2rem; height: 5.2rem; flex-shrink: 0; filter: drop-shadow(0 0 10px rgba(250,204,21,.45)); }
+.player-card .hero-pic { width: 5.2rem; height: 5.2rem; flex-shrink: 0; border: 3px solid #facc15; box-shadow: 0 0 14px rgba(250,204,21,.45); }
 .me-chip { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; font-weight: 700; margin-bottom: .3rem; }
 .me-chip img { border-radius: 50%; }
 .hero-show { display: flex; gap: 1.2rem; align-items: center; background: linear-gradient(135deg, #0b1f4d, #002a80); color: #fff; border-radius: 16px; padding: 1rem 1.4rem; margin-bottom: .8rem; }
 .hero-show b { font-size: 1.4rem; } .hero-show .tag { display: inline-block; border-radius: 999px; padding: .1rem .7rem; font-size: .8rem; font-weight: 800; color: #fff; margin-top: .3rem; }
-.hero-card { text-align: center; padding: .2rem 0 .1rem; }
-.hero-card b { display: block; margin-top: .2rem; } .hero-card small { display: block; color: #6b7280; min-height: 2.4em; }
-.hero-show .fact { margin-top: .5rem; font-size: .9rem; opacity: .95; max-width: 40rem; } .hero-show .fact b { font-size: .9rem; color: #facc15; }
-.hero-card .rar { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 </style>""", unsafe_allow_html=True)
 
 
@@ -248,13 +250,52 @@ def hero(subtitle: str) -> None:
     st.markdown(f'<div class="lgm-hero"><h1>MathLaro</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
 
 
-def teacher_profile_page(user: dict) -> None:
-    """Teachers use their own photo (or their initials) instead of a hero."""
+def recovery_code_box(code: str, used: bool = False) -> None:
+    """Shows a teacher's recovery code once."""
+    st.warning(("Your old recovery code no longer works. Here is your new one. " if used else
+                "If you forget your password, this code lets you set a new one. ") +
+               "Write it down or keep it somewhere safe. **It is shown only once.**")
+    st.code(code, language=None)
+
+
+def password_box(user: dict) -> None:
+    """Change my password (everyone), and the recovery code (teachers)."""
+    with st.expander("Change my password"):
+        with st.form("change_pw", clear_on_submit=True):
+            old = st.text_input("Current password", type="password")
+            n1 = st.text_input("New password", type="password")
+            n2 = st.text_input("New password again", type="password")
+            if st.form_submit_button("Change password"):
+                try:
+                    if not db.login(user["username"], old):
+                        st.error("Your current password is not right.")
+                    elif n1 != n2:
+                        st.error("The two new passwords are not the same.")
+                    else:
+                        db.change_password(user["id"], n1)
+                        st.success("Password changed.")
+                except ValueError as e:
+                    st.error(str(e))
+    if user["role"] == "teacher":
+        with st.expander("Recovery code (if you forget your password)"):
+            st.caption("You have a recovery code." if db.has_recovery_code(user["id"]) else
+                       "You have no recovery code yet. Make one so you can get back in if you forget your password.")
+            if st.button("Make a new recovery code"):
+                st.session_state.new_recovery = db.new_recovery_code(user["id"])
+                st.rerun()
+
+
+def profile_page(user: dict, level: dict | None = None) -> None:
+    """Everyone's profile: a display name and their own photo (their initials until they upload one).
+    level: the student's level_info, shown under their name (None for teachers)."""
+    teacher = user["role"] == "teacher"
+    who = "Teacher" if teacher else f"Level {level['level']} {escape(level['title'])}" if level else "Student"
     st.markdown(f'''<div class="hero-show">{avatars.user_img(user, 110)}<div><div>Your profile</div>
-        <b>{escape(user["name"])}</b><div>Teacher</div></div></div>''', unsafe_allow_html=True)
+        <b>{escape(user["name"])}</b><div>{who}</div></div></div>''', unsafe_allow_html=True)
     with st.form("profile_name"):
         a, b = st.columns([4, 1], vertical_alignment="bottom")
-        new_name = a.text_input("Name students see", value=user["name"], max_chars=40)
+        new_name = a.text_input("Name students see" if teacher else "Name shown on leaderboards",
+                                value=user["name"], max_chars=40)
         if b.form_submit_button("Save name", width="stretch"):
             try:
                 db.update_profile(user["id"], new_name, user.get("avatar") or "")
@@ -265,7 +306,8 @@ def teacher_profile_page(user: dict) -> None:
                 st.error(str(e))
     st.subheader("Profile photo")
     st.caption("Upload a photo of yourself (JPG or PNG). It is cut into a square and made small. "
-               "Until you upload one, your initials are shown.")
+               "Until you upload one, your initials are shown." +
+               ("" if teacher else " Your classmates see it on the leaderboards, so use a photo you are happy to share."))
     up = st.file_uploader("Photo", type=["jpg", "jpeg", "png"], key="t_photo", label_visibility="collapsed")
     a, b = st.columns(2)
     if up is not None and a.button("Use this photo", type="primary", width="stretch"):
@@ -282,51 +324,6 @@ def teacher_profile_page(user: dict) -> None:
         db.update_photo(user["id"], "")
         user["photo"] = ""
         st.rerun()
-
-
-def profile_page(user: dict, level: int | None) -> None:
-    """Choose a hero and a display name. level=None means every hero is open (teachers)."""
-    current = avatars.pick(user)
-    ci = avatars.info(current)
-    st.markdown(f'''<div class="hero-show">{avatars.img(current, 110)}<div><div>Your hero</div><b>{escape(ci["name"])}</b>
-        <div>{escape(ci["line"])}</div><span class="tag" style="background:{ci["color"]}">{ci["era"]}</span>
-        <div class="fact"><b>Did you know?</b> {escape(ci["fact"])}</div></div></div>''',
-                unsafe_allow_html=True)
-    with st.form("profile_name"):
-        a, b = st.columns([4, 1], vertical_alignment="bottom")
-        new_name = a.text_input("Name shown on leaderboards" if user["role"] == "student" else "Name students see",
-                                value=user["name"], max_chars=40)
-        if b.form_submit_button("Save name", width="stretch"):
-            try:
-                db.update_profile(user["id"], new_name, user.get("avatar") or "")
-                user["name"] = new_name.strip()[:40]
-                st.toast("Name saved")
-                st.rerun()
-            except ValueError as e:
-                st.error(str(e))
-    st.subheader("Choose your Filipino hero")
-    if level is not None:
-        st.caption(f"You are Level {level}. Travel through Philippine history: earn XP to unlock the heroes of the "
-                   "Katipunan, the Revolution and World War II.")
-    keys = list(avatars.HEROES)
-    for start in range(0, len(keys), 4):
-        cols = st.columns(4)
-        for col, cid in zip(cols, keys[start:start + 4]):
-            h = avatars.info(cid)
-            locked = level is not None and level < h["level"]
-            with col.container(border=True):
-                st.markdown(f'''<div class="hero-card"><img src="{avatars.uri(cid, locked)}" width="104">
-                    <b>{escape(h["name"])}</b><small>{escape(h["line"])}</small>
-                    <span class="rar" style="color:{h["color"]}">{h["era"]}</span></div>''', unsafe_allow_html=True)
-                if cid == current:
-                    st.button("Chosen", key=f"hero-{cid}", disabled=True, width="stretch")
-                elif locked:
-                    st.button(f"Unlocks at Level {h['level']}", key=f"hero-{cid}", disabled=True, width="stretch")
-                elif st.button("Choose", key=f"hero-{cid}", type="primary", width="stretch"):
-                    db.update_profile(user["id"], user["name"], cid)
-                    user["avatar"] = cid
-                    st.toast(f"You chose {h['name']}!")
-                    st.rerun()
 
 
 def section_label(sections: list[dict], section_id: str) -> str:
@@ -426,6 +423,22 @@ def sections_page(teacher_id: str) -> None:
     if gone:
         st.caption(f"Dropped ({len(gone)}): " + ", ".join(gone))
 
+    st.subheader("Forgot password")
+    st.caption("A student who forgot their password: choose them and click Reset. Give them the temporary "
+               "password; they choose a new one when they log in with it. Their old password stops working.")
+    with st.form("reset_pw"):
+        a, b = st.columns([4, 1], vertical_alignment="bottom")
+        who = a.selectbox("Student", [r["student_id"] for r in students], index=None, placeholder="Choose a student",
+                          format_func={r["student_id"]: f"{r['name']} ({r['username']})" for r in students}.get)
+        if b.form_submit_button("Reset", width="stretch") and who:
+            try:
+                temp = db.reset_student_password(teacher_id, who)
+                name = next(r["name"] for r in students if r["student_id"] == who)
+                st.success(f"Temporary password for **{escape(name)}**:")
+                st.code(temp, language=None)
+            except ValueError as e:
+                st.error(str(e))
+
 
 def delete_account_box(user: dict) -> None:
     """Delete my account, with safeguards: a warning, the username typed, the password, and a tick box."""
@@ -438,7 +451,7 @@ def delete_account_box(user: dict) -> None:
                      "accounts. **This cannot be undone.** Download your data from the Class dashboard first "
                      "if you want to keep it.")
         else:
-            st.error("This deletes your account, your hero, XP, trophies, scores and saved progress. "
+            st.error("This deletes your account, your photo, XP, trophies, scores and saved progress. "
                      "**This cannot be undone.**")
         with st.form("delete_account", clear_on_submit=True):
             typed = st.text_input(f"Type your username ({user['username']}) to confirm")
@@ -544,6 +557,29 @@ if not user:
             else:
                 st.session_state.user = found
                 st.rerun()
+    with left, st.expander("Forgot your password?"):
+        if role == "student":
+            st.markdown("Ask your teacher. In **My sections**, your teacher can give you a temporary password. "
+                        "Log in with it, then choose a new password.")
+        else:
+            st.markdown("Use the **recovery code** you saved when you made your account.")
+            with st.form("recover", clear_on_submit=True):
+                ru = st.text_input("Username", key="rec_user")
+                rc = st.text_input("Recovery code", placeholder="XXXX-XXXX-XXXX", key="rec_code")
+                rp = st.text_input("New password", type="password", key="rec_pw")
+                rp2 = st.text_input("New password again", type="password", key="rec_pw2")
+                if st.form_submit_button("Set my new password", width="stretch"):
+                    try:
+                        if rp != rp2:
+                            st.error("The two passwords are not the same.")
+                        elif (fresh := db.reset_with_recovery(ru, rc, rp)) is None:
+                            st.error("That username and recovery code do not match.")
+                        else:
+                            st.success("Your password is changed. You can log in now.")
+                            recovery_code_box(fresh, used=True)
+                    except ValueError as e:
+                        st.error(str(e))
+            st.caption("Lost the code too? Ask the person who runs this app.")
     with right, st.form("signup"):
         st.subheader(f"New {role}? Create an account")
         n = st.text_input("Your name" if role == "student" else "Your name (students will see it)",
@@ -565,6 +601,8 @@ if not user:
             else:
                 try:
                     st.session_state.user = db.create_user(u2, n, p2, role)
+                    if role == "teacher":
+                        st.session_state.new_recovery = db.new_recovery_code(st.session_state.user["id"])
                     if sec_pick:
                         db.join_section(st.session_state.user["id"], sec_pick)
                     st.rerun()
@@ -576,6 +614,32 @@ if not user:
     st.stop()
 
 # ================================================================ signed in
+if user.get("must_change"):
+    hero("Choose a new password")
+    st.info("You logged in with a temporary password from your teacher. Choose your own new password now.")
+    with st.form("must_change"):
+        np1 = st.text_input("New password", type="password", help="At least 4 characters. Write it down!")
+        np2 = st.text_input("New password again", type="password")
+        if st.form_submit_button("Save my new password", type="primary"):
+            try:
+                if np1 != np2:
+                    st.error("The two passwords are not the same.")
+                else:
+                    db.change_password(user["id"], np1)
+                    user["must_change"] = False
+                    st.rerun()
+            except ValueError as e:
+                st.error(str(e))
+    st.button("Log out", on_click=logout)
+    st.stop()
+if st.session_state.get("new_recovery"):
+    hero("Save your recovery code")
+    recovery_code_box(st.session_state.new_recovery)
+    if st.button("I saved my recovery code", type="primary"):
+        del st.session_state["new_recovery"]
+        st.rerun()
+    st.stop()
+
 top_l, top_r = st.columns([5, 1], vertical_alignment="center")
 top_r.markdown(f'<div class="me-chip">{avatars.user_img(user, 34)}{escape(user["name"])}</div>',
                unsafe_allow_html=True)
@@ -594,7 +658,8 @@ if user["role"] == "teacher":
         st.session_state.t_game = game_id
         st.session_state.t_new = None
 
-    st.radio("View", ["dash", "games", "sections", "make", "profile"], key="t_view", horizontal=True,
+    st.sidebar.markdown('<div class="side-brand">MathLaro</div>', unsafe_allow_html=True)
+    st.sidebar.radio("View", ["dash", "games", "sections", "make", "profile"], key="t_view",
              label_visibility="collapsed",
              format_func={"dash": "Class dashboard", "games": f"My games ({len(mine)})", "sections": "My sections",
                           "make": "Make a game", "profile": "My profile"}.get)
@@ -732,7 +797,8 @@ if user["role"] == "teacher":
                     st.rerun()
 
     elif st.session_state.t_view == "profile":
-        teacher_profile_page(user)
+        profile_page(user)
+        password_box(user)
         delete_account_box(user)
 
     elif st.session_state.t_view == "sections":
@@ -815,10 +881,11 @@ else:
         st.session_state.s_view = "play" if joined_games else "join"
     if st.session_state.get("s_jump"):
         st.session_state.s_view = st.session_state.pop("s_jump")
-    st.radio("View", ["play", "join", "boards", "trophies", "profile"], key="s_view", horizontal=True,
+    st.sidebar.markdown('<div class="side-brand">MathLaro</div>', unsafe_allow_html=True)
+    st.sidebar.radio("View", ["play", "join", "boards", "trophies", "profile"], key="s_view",
              label_visibility="collapsed",
              format_func={"play": "Play", "join": "Join a game", "boards": "Leaderboards", "trophies": "My trophies",
-                          "profile": "My hero"}.get)
+                          "profile": "My profile"}.get)
 
     view = st.session_state.s_view
     if view == "join":
@@ -861,7 +928,8 @@ else:
     elif view == "profile":
         my_section_box(user)
         st.divider()
-        profile_page(user, db.level_info(db.xp_of(me))["level"])
+        profile_page(user, db.level_info(db.xp_of(me)))
+        password_box(user)
         delete_account_box(user)
     elif not joined_games:
         st.info("You have no games yet. Click Join a game and type the code from your teacher.")
@@ -925,12 +993,12 @@ else:
 
     xp = db.xp_of(me)
     lvl = db.level_info(xp)
-    card_slot.markdown(f"""<div class="player-card">{avatars.img(avatars.pick(user), 84, "hero-pic")}<div class="lvl">{lvl['level']}</div>
+    card_html = f"""<div class="player-card">{avatars.user_img(user, 84, "hero-pic")}<div class="lvl">{lvl['level']}</div>
         <div class="who"><b>{escape(user['name'])}</b><div>Level {lvl['level']} {lvl['title']}</div>
           {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
           <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
-          <div style="font-size:.8rem">{xp:,} XP. {lvl['next_at'] - xp:,} XP to level {lvl['level'] + 1}</div></div>
+          <div style="font-size:.8rem">{xp:,} XP. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} XP to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>
         <div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
         <div class="stat"><b>{len(joined_games)}</b><span>games</span></div>
-        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div>""",
-                       unsafe_allow_html=True)
+        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div>"""
+    card_slot.markdown(" ".join(line.strip() for line in card_html.splitlines()), unsafe_allow_html=True)

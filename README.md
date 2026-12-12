@@ -23,10 +23,16 @@ Philippines where the student is the hero and a guide character teaches them one
   own town. The facts and their sources are in `places.py`. Other Philippine settings are still available.
 - **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,
   Tikbalang, Kapre, Bakunawa, Sigbin, Nuno sa Punso), drawn in the game and written to be spooky but kid-friendly.
-- **Filipino hero profiles**: students pick a Philippine hero as their character (Lapu-Lapu, Gabriela Silang,
-  Jose Rizal, Andres Bonifacio, Tarlac's Francisco Makabulos and more), shown on leaderboards and the dashboard.
-  Heroes unlock in the order of history as students level up, and each comes with a short true fact.
-  Teachers upload their own photo instead (their initials show until they do).
+- **Profile photos and levels**: students and teachers upload their own photo (their initials show
+  until they do), shown on leaderboards, the player card and the dashboard. Students earn XP from their
+  best score in each game and climb from Level 1 to Level 20, with a new title every two levels.
+- **Forgot password**: students have no email, so a student who forgets asks their teacher. In
+  **My sections**, the teacher picks the student and clicks Reset to get a temporary password; the student
+  must choose a new one when they log in with it. Teachers get a one-time recovery code when they sign up
+  (or make one in **My profile**) and use it under "Forgot your password?" on the log-in page.
+  Everyone can change their password in **My profile**.
+- **Menu on the left**: students and teachers move between pages from the sidebar (on phones it folds
+  into the menu button at the top).
 - **Full screen while playing**: the game fills the screen when a student begins, so nothing distracts them.
   Press Esc or "Exit full screen" to leave.
 - **Continue later**: progress is saved after every chapter (to the student's account, or on the device in
@@ -50,7 +56,7 @@ Philippines where the student is the hero and a guide character teaches them one
   .pptx/.docx first, and scanned pages (pictures of text) can't be read.
 - **Sections**: teachers who handle more than one class make a section for each (e.g. Grade 5 - Sampaguita)
   in **My sections**. Each section has a code: students type it in **Join a game** to put themselves in it,
-  students choose their section when they create their account (and can change it in **My hero**),
+  students choose their section when they create their account (and can change it in **My profile**),
   or the teacher picks each student's section. The dashboard then shows one section at a time (all its
   numbers, quizzes, skills and downloads) or compares the sections side by side.
 - **Ask MathLaro AI**: teachers ask questions about their class in English or Filipino ("Who needs help

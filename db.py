@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import bindparam, create_engine, text
 
 BASE = Path(__file__).parent
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, easy to read aloud
@@ -57,6 +57,10 @@ def _add_missing_columns() -> None:
             c.execute(text("ALTER TABLE users ADD COLUMN photo TEXT NOT NULL DEFAULT ''"))
         if "avatar" not in user_cols:
             c.execute(text("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"))
+        if "must_change" not in user_cols:  # 1 = signed in with a temporary password from the teacher
+            c.execute(text("ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0"))
+        if "recovery" not in user_cols:  # hash of a teacher's one-time recovery code
+            c.execute(text("ALTER TABLE users ADD COLUMN recovery TEXT NOT NULL DEFAULT ''"))
         att_cols = {c["name"] for c in inspect(_engine).get_columns("attempts")}
         if "offline" not in att_cols:
             c.execute(text("ALTER TABLE attempts ADD COLUMN offline INTEGER NOT NULL DEFAULT 0"))
@@ -129,8 +133,7 @@ def create_user(username: str, name: str, password: str, role: str) -> dict:
     username = username.strip().lower()
     if not username.replace("_", "").replace(".", "").isalnum() or not 3 <= len(username) <= 30:
         raise ValueError("Username must be 3 to 30 letters or numbers (no spaces).")
-    if len(password) < 4:
-        raise ValueError("Password must be at least 4 characters.")
+    _check_password(password)
     if not name.strip():
         raise ValueError("Please enter your name.")
     if _rows("SELECT id FROM users WHERE username = :u", u=username):
@@ -164,7 +167,63 @@ def login(username: str, password: str) -> dict | None:
     salt = rows[0]["pw_hash"].split("$", 1)[0]
     if not hmac.compare_digest(_hash(password, salt), rows[0]["pw_hash"]):
         return None
-    return {k: rows[0].get(k) or "" for k in ("id", "username", "name", "role", "avatar", "photo")}
+    user = {k: rows[0].get(k) or "" for k in ("id", "username", "name", "role", "avatar", "photo")}
+    user["must_change"] = bool(rows[0].get("must_change"))
+    return user
+
+
+# ------------------------------------------------------------------ forgotten passwords
+# Students have no email, so a student who forgets asks their teacher, who makes a temporary
+# password; the student must choose a new one when they sign in with it. Teachers keep a
+# one-time recovery code they saved at sign-up.
+TEMP_WORDS = ["mangga", "saging", "bayabas", "kalamansi", "niyog", "papaya", "langka", "atis", "duhat", "santol"]
+
+
+def _check_password(password: str) -> None:
+    if len(password) < 4:
+        raise ValueError("Password must be at least 4 characters.")
+
+
+def change_password(user_id: str, new_password: str) -> None:
+    _check_password(new_password)
+    _run("UPDATE users SET pw_hash = :p, must_change = 0 WHERE id = :id", p=_hash(new_password), id=user_id)
+
+
+def reset_student_password(teacher_id: str, student_id: str) -> str:
+    """A teacher gives one of their students a temporary password. Returns it."""
+    if student_id not in {r["student_id"] for r in teacher_students(teacher_id)}:
+        raise ValueError("You can only reset the password of a student in your games or sections.")
+    temp = f"{secrets.choice(TEMP_WORDS)}{secrets.randbelow(9000) + 1000}"
+    _run("UPDATE users SET pw_hash = :p, must_change = 1 WHERE id = :id AND role = 'student'",
+         p=_hash(temp), id=student_id)
+    return temp
+
+
+def new_recovery_code(user_id: str) -> str:
+    """Makes a teacher's recovery code (shown once; only its hash is kept). Any older code stops working."""
+    raw = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(12))
+    _run("UPDATE users SET recovery = :r WHERE id = :id", r=_hash(raw), id=user_id)
+    return "-".join(raw[i:i + 4] for i in range(0, 12, 4))
+
+
+def has_recovery_code(user_id: str) -> bool:
+    rows = _rows("SELECT recovery FROM users WHERE id = :id", id=user_id)
+    return bool(rows and rows[0]["recovery"])
+
+
+def reset_with_recovery(username: str, code: str, new_password: str) -> str | None:
+    """A teacher who forgot their password: the recovery code sets a new password.
+    Returns a fresh recovery code (the used one stops working), or None if the code is wrong."""
+    _check_password(new_password)
+    rows = _rows("SELECT id, recovery FROM users WHERE username = :u AND role = 'teacher'", u=username.strip().lower())
+    raw = code.upper().replace("-", "").replace(" ", "")
+    if not rows or not rows[0]["recovery"] or not raw:
+        return None
+    salt = rows[0]["recovery"].split("$", 1)[0]
+    if not hmac.compare_digest(_hash(raw, salt), rows[0]["recovery"]):
+        return None
+    change_password(rows[0]["id"], new_password)
+    return new_recovery_code(rows[0]["id"])
 
 
 # ------------------------------------------------------------------ games
@@ -420,7 +479,7 @@ def set_section(teacher_id: str, student_id: str, section_id: str | None) -> Non
 
 def teacher_members(teacher_id: str) -> list[dict]:
     """Every student in one of this teacher's sections."""
-    return _rows("""SELECT m.student_id, u.name, u.avatar, u.username, m.section_id, s.name AS section
+    return _rows("""SELECT m.student_id, u.name, u.photo, u.username, m.section_id, s.name AS section
             FROM section_members m JOIN users u ON u.id = m.student_id JOIN sections s ON s.id = m.section_id
             WHERE m.teacher_id = :t ORDER BY s.name, u.name""", t=teacher_id)
 
@@ -497,7 +556,7 @@ def teacher_progress(teacher_id: str) -> list[dict]:
 # ------------------------------------------------------------------ teacher dashboard data
 def teacher_roster(teacher_id: str) -> list[dict]:
     """Every (student, game) pair where a student joined one of this teacher's games."""
-    return _rows("""SELECT u.id AS student_id, u.name, u.avatar, u.username, g.id AS game_id, g.title, j.joined
+    return _rows("""SELECT u.id AS student_id, u.name, u.photo, u.username, g.id AS game_id, g.title, j.joined
             FROM joins j JOIN users u ON u.id = j.student_id JOIN games g ON g.id = j.game_id
             WHERE g.teacher_id = :t ORDER BY u.name""", t=teacher_id)
 
@@ -522,7 +581,7 @@ def teacher_answers(teacher_id: str) -> list[dict]:
 # ------------------------------------------------------------------ leaderboards and progress
 def game_leaderboard(game_id: str, limit: int = 50) -> list[dict]:
     """Best score of each student in one game, highest first."""
-    rows = _rows("""SELECT u.id AS student_id, u.name, u.avatar, a.score, a.correct, a.answered, a.stars, a.created,
+    rows = _rows("""SELECT u.id AS student_id, u.name, u.photo, a.score, a.correct, a.answered, a.stars, a.created,
                 (SELECT COUNT(*) FROM attempts x WHERE x.game_id = a.game_id AND x.student_id = a.student_id) AS plays
             FROM attempts a JOIN users u ON u.id = a.student_id
             WHERE a.game_id = :g AND a.score = (SELECT MAX(score) FROM attempts b
@@ -547,16 +606,21 @@ def xp_of(student_id: str, teacher_id: str | None = None) -> int:
 
 def class_ranking(teacher_id: str | None) -> list[dict]:
     """Every student who played this teacher's games, ranked by XP from those games."""
-    rows = _rows("""SELECT a.student_id, u.name, u.avatar, a.game_id, MAX(a.score) AS best FROM attempts a
+    rows = _rows("""SELECT a.student_id, u.name, a.game_id, MAX(a.score) AS best FROM attempts a
             JOIN games g ON g.id = a.game_id JOIN users u ON u.id = a.student_id
             WHERE """ + ("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t") +
-                 " GROUP BY a.student_id, u.name, u.avatar, a.game_id", t=teacher_id)
+                 " GROUP BY a.student_id, u.name, a.game_id", t=teacher_id)
     totals: dict[str, dict] = {}
     for r in rows:
         t = totals.setdefault(r["student_id"], {"student_id": r["student_id"], "name": r["name"],
-                                                     "avatar": r["avatar"], "xp": 0, "games": 0})
+                                                     "photo": "", "xp": 0, "games": 0})
         t["xp"] += int(r["best"])
         t["games"] += 1
+    if totals:  # photos looked up once per student, not once per game
+        with engine().connect() as c:
+            q = text("SELECT id, photo FROM users WHERE id IN :ids").bindparams(bindparam("ids", expanding=True))
+            for r in c.execute(q, {"ids": list(totals)}):
+                totals[r.id]["photo"] = r.photo or ""
     return sorted(totals.values(), key=lambda t: -t["xp"])
 
 
@@ -603,17 +667,26 @@ def day_streak(student_id: str) -> int:
     return streak
 
 
-LEVEL_TITLES = ["Rookie", "Explorer", "Problem Solver", "Number Ninja", "Math Champion", "Math Legend", "Grandmaster"]
+MAX_LEVEL = 20
+LEVEL_TITLES = ["Rookie", "Explorer", "Problem Solver", "Number Ninja", "Pattern Finder", "Math Champion",
+                "Puzzle Master", "Math Legend", "Grandmaster", "Math Master"]  # a new title every 2 levels
+
+
+def level_start(level: int) -> int:
+    """XP needed to reach a level: 0, 300, 900, 1800, 3000 ... 57,000 for level 20."""
+    return 150 * level * (level - 1)
 
 
 def level_info(xp: int) -> dict:
-    """Level n needs 500 * n * (n - 1) / 2 XP: 0, 500, 1500, 3000, 5000..."""
+    """Levels 1 to 20. One game usually gives 1,500 to 4,000 XP, so level 20 takes about 20 games."""
     level = 1
-    while 250 * (level + 1) * level <= xp:
+    while level < MAX_LEVEL and level_start(level + 1) <= xp:
         level += 1
-    start, nxt = 250 * level * (level - 1), 250 * (level + 1) * level
     title = LEVEL_TITLES[min(len(LEVEL_TITLES) - 1, (level - 1) // 2)]
-    return {"level": level, "title": title, "into": xp - start, "need": nxt - start, "next_at": nxt}
+    if level == MAX_LEVEL:
+        return {"level": level, "title": title, "into": 1, "need": 1, "next_at": None, "max": True}
+    start, nxt = level_start(level), level_start(level + 1)
+    return {"level": level, "title": title, "into": xp - start, "need": nxt - start, "next_at": nxt, "max": False}
 
 
 def badges(student_id: str) -> list[tuple[str, str, bool]]:
