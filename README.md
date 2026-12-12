@@ -52,7 +52,7 @@ Philippines where the student is the hero and a guide character teaches them one
   ones still ahead faded.
 - **Phone-friendly menu**: on a phone the side menu is hidden behind a **Menu** button (the usual
   three-line icon) at the top left; it slides out, and closes again after picking a page or tapping
-  outside it. **My profile** and **Log out** sit next to the player card (under it on a phone). A
+  outside it. **My profile** and **Log out** sit inside the player card banner (at its bottom on a phone). A
   teacher's card shows their photo, name and how many sections, students and games they have.
 - **Forgot password**: students have no email, so a student who forgets asks their teacher. In
   **My sections**, the teacher picks the student (only students in their own sections) and clicks Reset

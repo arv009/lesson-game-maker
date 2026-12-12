@@ -320,6 +320,11 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .player-card .who { flex: 1; min-width: 180px; } .player-card .who b { font-size: 1.3rem; } .player-card .who div { opacity: .9; }
 .xpbar { height: 12px; background: rgba(255,255,255,.2); border-radius: 999px; overflow: hidden; margin-top: .4rem; }
 .xpbar div { height: 100%; background: linear-gradient(90deg, #facc15, #f97316); border-radius: 999px; }
+.st-key-pcard { background: linear-gradient(135deg, #0b1f4d, #002a80); border-radius: 16px; padding: 1rem 1.2rem; margin-bottom: .6rem; }
+.st-key-pcard .player-card { background: none; padding: 0; margin: 0; border-radius: 0; }
+.st-key-pcard .stButton button { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.45); white-space: nowrap; }
+.st-key-pcard .stButton button:hover { background: rgba(255,255,255,.24); color: #fff; border-color: #fff; }
+.st-key-pcard .stButton button[kind="primary"] { background: #F9423A; border-color: #F9423A; }
 .stats { display: flex; flex-wrap: nowrap; gap: 1.4rem; align-items: center; }
 .stat { text-align: center; min-width: 4.5rem; } .stat b { display: block; font-size: 1.5rem; } .stat span { font-size: .8rem; opacity: .8; }
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin-bottom: 1rem; }
@@ -870,7 +875,8 @@ for _k in ("t_view", "s_view"):  # "My profile" is no longer in the menu (it is 
         del st.session_state[_k]
         st.session_state.profile_open = True
 
-top_l, top_r = st.columns([5, 1], vertical_alignment="center")
+with st.container(key="pcard"):  # the blue banner: player card on the left, My profile and Log out inside it
+    top_l, top_r = st.columns([4, 1], vertical_alignment="center")
 top_r.button("My profile", on_click=open_profile, width="stretch", icon=":material/person:",
              type="primary" if st.session_state.get("profile_open") else "secondary")
 top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout:")
