@@ -74,6 +74,15 @@ Philippines where the student is the hero and a guide character teaches them one
 - **Teach, then check**: each lesson shows the rule or formula, a real-life example and a
   worked example in steps. A wrong answer makes the guide re-teach it, and the student tries
   again for half points.
+- **Worked examples with pictures**: every worked example has a picture that fits the lesson,
+  shown one stage at a time with a Next button. The AI picks the best one for each example:
+  equal groups of pandesal or mangoes for multiplication (the total grows, then students tap each
+  one to count), unit squares for area, a number line for adding, integers and skip counting,
+  a bar model for word problems, fraction bars or a round bibingka, sharing into groups for
+  division, place-value blocks, a balance scale for equations, walking around the sides for
+  perimeter, a turning angle, peso coins and bills, a 100-square grid for percent, comparing
+  bars for "how many more", and one step at a time for everything else. Games made before this
+  get a picture guessed from their steps (multiplication, division, fractions, percent).
 - **Math game types** (one per chapter). By default **the AI chooses** the type that best fits each
   chapter's skill and exercises (and uses at least two types); teachers can instead pick the types themselves:
   - *Story quest*: story questions with typed number answers (12, 0.5 and 1/2 all count) and

@@ -80,6 +80,251 @@ function formulaBox(f) {
   if (!f) return '';
   return isWordsOnly(f) ? `<div class="formula formula-text">${esc(f)}</div>` : `<div class="formula">${esc('\\[' + f + '\\]')}</div>`;
 }
+/* ---------- Worked example pictures ----------
+   Each lesson's worked example gets the picture that fits it (chosen by the AI in beat.visual,
+   or guessed from the steps for older games). Every picture is shown one stage at a time. */
+const WV_ITEMS = {
+  pandesal: '<ellipse cx="14" cy="15" rx="11" ry="8" fill="#d9a35b" stroke="#a8742f"/><path d="M8 13q6-4 12 0" stroke="#a8742f" fill="none"/>',
+  mango: '<ellipse cx="14" cy="16" rx="10" ry="8" fill="#f2b632" stroke="#c98a12"/><path d="M16 8q4-5 8-3" stroke="#3B6D11" stroke-width="2" fill="none"/>',
+  egg: '<ellipse cx="14" cy="14" rx="8" ry="11" fill="#f6ead4" stroke="#b99a6a"/>',
+  coin: '<circle cx="14" cy="14" r="11" fill="#f2c94c" stroke="#b8860b"/><text x="14" y="18.5" text-anchor="middle" font-size="12" font-weight="700" fill="#7a5a00">₱</text>',
+  candy: '<path d="M7 14l-6-5v10zM21 14l6-5v10z" fill="#F9423A"/><circle cx="14" cy="14" r="7" fill="#F9423A" stroke="#b42318"/>',
+  calamansi: '<circle cx="14" cy="15" r="9" fill="#6aa84f" stroke="#3B6D11"/><circle cx="11" cy="12" r="2" fill="#a9d18e"/>',
+  dot: '<circle cx="14" cy="14" r="10" fill="#0038A8"/>',
+};
+const wvNum = x => { const n = Math.round(x * 100) / 100; return n < 0 ? '−' + Math.abs(n) : String(n); };
+const wvWhole = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+function wvOk(v) {
+  const {a = 0, b = 0, c = 0, parts = []} = v;
+  return {groups: wvWhole(a, 1, 10) && wvWhole(b, 1, 10), area: wvWhole(a, 1, 12) && wvWhole(b, 1, 12),
+    number_line: b !== 0 && wvWhole(c, 1, 10) && Math.abs(a) <= 10000 && Math.abs(a + b * c) <= 10000,
+    bar: Array.isArray(parts) && parts.length >= 2 && parts.length <= 6 && parts.every(p => p > 0),
+    fraction: wvWhole(b, 1, 12) && wvWhole(a, 0, b),
+    share: wvWhole(a, 1, 100) && wvWhole(b, 2, 10) && a / b <= 10,
+    place_value: wvWhole(a, 1, 9999),
+    balance: wvWhole(a, 1, 5) && wvWhole(b, 0, 50) && (a > 1 || b > 0) && Number.isInteger((c - b) / a) && (c - b) / a >= 0 && (c - b) / a <= 50,
+    perimeter: Array.isArray(parts) && parts.length ? parts.length >= 3 && parts.length <= 8 && parts.every(p => p > 0) : a > 0 && b > 0,
+    angle: a > 0 && b >= 0 && a + b <= 360,
+    money: Array.isArray(parts) && parts.length >= 1 && parts.length <= 10 && parts.every(p => [0.25, 1, 5, 10, 20, 50, 100, 200, 500, 1000].includes(p)),
+    percent: wvWhole(a, 0, 100),
+    compare: Array.isArray(parts) && parts.length === 2 && parts.every(p => p > 0),
+    steps: true}[v.kind] || false;
+}
+// Older games have no picture: guess one from the words and numbers in the lesson.
+function wvGuess(b) {
+  const all = [b.key_term, b.text, b.formula, b.example, ...(b.steps || [])].join(' '), low = all.toLowerCase();
+  const item = Object.keys(WV_ITEMS).find(k => low.includes(k)) || (/peso/.test(low) ? 'coin' : 'dot');
+  let m = all.match(/(\d+)\s*(?:×|\\times|\*)\s*(\d+)/);
+  if (m && /multipl|times|group|beses|×|\\times/.test(low)) {
+    const v = {kind: /\barea\b|square unit/.test(low) ? 'area' : 'groups', a: +m[1], b: +m[2], c: 0, parts: [], item};
+    if (wvOk(v)) return v;
+  }
+  m = all.match(/(\d+)\s*(?:\u00f7|\\div)\s*(\d+)/);
+  if (m) { const v = {kind: 'share', a: +m[1], b: +m[2], c: 0, parts: [], item}; if (wvOk(v)) return v; }
+  m = all.match(/(\d+)\s*(?:%|\\%)/);
+  if (m && /percent|bahagdan/.test(low)) { const v = {kind: 'percent', a: +m[1], b: 0, c: 0, parts: [], item: ''}; if (wvOk(v)) return v; }
+  m = all.match(/\\frac\{(\d+)\}\{(\d+)\}/) || all.match(/\b(\d+)\s*\/\s*(\d+)\b/);
+  if (m && /fraction|numerator|denominator/.test(low)) {
+    const v = {kind: 'fraction', a: +m[1], b: +m[2], c: 0, parts: [], item: ''};
+    if (wvOk(v)) return v;
+  }
+  return {kind: 'steps'};
+}
+const wvPlaces = n => [[1000, 'thousands', 'pv-k'], [100, 'hundreds', 'pv-h'], [10, 'tens', 'pv-t'], [1, 'ones', 'pv-o']]
+  .map(([p, name, cls]) => [p, name, cls, Math.floor(n / p) % 10]).filter(([p]) => p <= n);
+const wvSides = v => (v.parts || []).length ? v.parts : [v.a, v.b, v.a, v.b];
+const wvSpecs = [];
+function workedBox(b) {
+  if (!b.steps || !b.steps.length) return '';
+  const v = b.visual && b.visual.kind && b.visual.kind !== 'none' && wvOk(b.visual) ? b.visual : wvGuess(b);
+  wvSpecs.push(v);
+  const pic = v.kind !== 'steps';
+  return `<div class="worked wvk-${v.kind}" data-wv="${wvSpecs.length - 1}"><b>Worked example</b>
+    ${pic ? '<div class="wv-pic"></div>' : ''}
+    <div class="wv-say" aria-live="polite"></div>
+    <div class="wv-ctl"><button type="button" class="btn primary small wv-next">${pic ? 'Next' : 'Next step'}</button>
+      <button type="button" class="btn ghost small wv-again">Start over</button></div>
+    <ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+}
+// Groups (and area squares) build up one at a time with a running total, then students tap to count.
+function wvCount(v, s, pic, area) {
+  const n = v.a * v.b, it = WV_ITEMS[v.item] ? v.item : 'dot';
+  const thing = i => area ? `<button type="button" class="wv-it wv-sq" aria-label="Square ${i + 1}"></button>`
+    : `<button type="button" class="wv-it" aria-label="${esc(it)} ${i + 1}"><svg viewBox="0 0 28 28">${WV_ITEMS[it]}</svg></button>`;
+  let k = 0;
+  pic.innerHTML = area
+    ? `<div class="wv-grid" style="grid-template-columns:repeat(${v.b},1fr)">${Array.from({length: v.a}, (_, r) =>
+        Array.from({length: v.b}, () => `<span class="${r >= s ? 'wv-wait' : ''}">${thing(k++)}</span>`).join('')).join('')}</div>`
+    : `<div class="wv-groups">${Array.from({length: v.a}, (_, g) => `<div class="wv-grp ${g >= s ? 'wv-wait' : ''} ${g === s - 1 ? 'wv-new' : ''}"
+        style="grid-template-columns:repeat(${Math.min(v.b, 5)},auto)">${Array.from({length: v.b}, () => thing(k++)).join('')}</div>`).join('')}</div>`;
+  const unit = area ? 'square units' : 'in all';
+  const sum = Array(s).fill(v.b).join(' + ');
+  if (s < v.a) return `${area ? `Row ${s}` : `Group ${s}`}: ${sum}${s > 1 ? ` = <b>${s * v.b}</b>` : ''}`;
+  let tapped = 0;
+  pic.querySelectorAll('.wv-it').forEach(el => el.onclick = () => {
+    if (el.classList.contains('wv-done')) return;
+    el.classList.add('wv-done'); el.insertAdjacentHTML('beforeend', `<span class="wv-n">${++tapped}</span>`); sfx.click();
+    if (tapped === n) pic.parentElement.querySelector('.wv-say').innerHTML =
+      `You counted <b>${n}</b>! ${v.a} × ${v.b} = <b>${n}</b> ${area ? 'square units' : ''}`;
+  });
+  return `${sum} = <b>${n}</b> ${unit}. So ${v.a} × ${v.b} = <b>${n}</b>.<br><span class="muted">Tap each one to count and check.</span>`;
+}
+const WV_DRAW = {
+  share: {stages: v => Math.floor(v.a / v.b) + 1 + (v.a % v.b ? 1 : 0), draw: (v, s, pic) => {
+    const rounds = Math.floor(v.a / v.b), rem = v.a % v.b, last = s === Math.floor(v.a / v.b) + 1 + (rem ? 1 : 0);
+    const each = Math.min(s - 1, rounds), left = v.a - each * v.b;
+    const ic = `<svg viewBox="0 0 28 28" class="wv-ic">${WV_ITEMS[WV_ITEMS[v.item] ? v.item : 'dot']}</svg>`;
+    pic.innerHTML = `<div class="wv-pile">${left ? ic.repeat(left) : '<span class="muted">Nothing left</span>'}</div>
+      <div class="wv-groups">${Array.from({length: v.b}, (_, i) => `<div class="wv-plate ${s > 1 && s - 1 <= rounds ? 'wv-new' : ''}"><small>Group ${i + 1}</small><div>${ic.repeat(each)}</div></div>`).join('')}</div>`;
+    if (s === 1) return `Share <b>${v.a}</b> equally into <b>${v.b}</b> groups.`;
+    if (!last) return `Round ${s - 1}: give 1 to each group. Each group has <b>${each}</b>. ${left} left.`;
+    return `${v.a} ÷ ${v.b} = <b>${rounds}</b>${rem ? ` remainder <b>${rem}</b> (too few to give 1 more to every group)` : ''}. Each group gets ${rounds}.`;
+  }},
+  place_value: {stages: v => wvPlaces(v.a).length + 1, draw: (v, s, pic) => {
+    const pl = wvPlaces(v.a);
+    pic.innerHTML = `<div class="wv-pv">${pl.map(([p, name, cls, d], i) => `<div class="wv-pvcol ${i >= s ? 'wv-wait' : ''} ${i === s - 1 ? 'wv-new' : ''}">
+      <div class="wv-pvblocks">${`<span class="${cls}"></span>`.repeat(d)}</div><small>${d} ${name}</small></div>`).join('')}</div>`;
+    if (s <= pl.length) { const [p, name, , d] = pl[s - 1]; return `${d} ${name} = <b>${d * p}</b>`; }
+    return `${pl.filter(x => x[3]).map(x => x[3] * x[0]).join(' + ')} = <b>${v.a}</b>`;
+  }},
+  balance: {stages: v => 2 + (v.b ? 1 : 0) - (v.a === 1 ? 1 : 0), draw: (v, s, pic) => {
+    const X = /^[a-z]$/i.test(v.item) ? v.item : 'x', x = (v.c - v.b) / v.a;
+    const steps = ['start', ...(v.b ? ['take'] : []), ...(v.a > 1 ? ['split'] : [])], st = steps[s - 1];
+    const tok = (t, cls = '') => `<span class="wv-tok ${cls}">${t}</span>`;
+    let L = '', R = '';
+    if (st === 'start') { L = tok(X, 'x').repeat(v.a) + (v.b ? tok(v.b) : ''); R = tok(v.c); }
+    if (st === 'take') { L = tok(X, 'x').repeat(v.a) + tok(v.b, 'gone'); R = tok(v.c - v.b) + tok(v.b, 'gone'); }
+    if (st === 'split') { L = tok(X, 'x') + tok(X, 'x gone').repeat(v.a - 1); R = Array.from({length: v.a}, (_, i) => tok(x, i ? 'gone' : '')).join(''); }
+    pic.innerHTML = `<div class="wv-scale"><div class="wv-pan">${L}</div><div class="wv-pan">${R}</div></div><div class="wv-beam"></div><div class="wv-fulcrum"></div>`;
+    const lhs = `${v.a > 1 ? v.a : ''}${X}`;
+    if (st === 'start') return `${lhs}${v.b ? ' + ' + v.b : ''} = ${v.c}. Both sides weigh the same.`;
+    if (st === 'take') return `Take away ${v.b} from both sides: <b>${lhs} = ${v.c - v.b}</b>`;
+    return `Split both sides into ${v.a} equal groups: <b>${X} = ${x}</b>`;
+  }},
+  perimeter: {stages: v => wvSides(v).length + 1, draw: (v, s, pic) => {
+    const sides = wvSides(v), n = sides.length;
+    let pts;
+    if (n === 4 && !(v.parts || []).length) {
+      const k = Math.min(260 / v.a, 130 / v.b); const w = v.a * k, h = v.b * k, x0 = 170 - w / 2, y0 = 95 - h / 2;
+      pts = [[x0, y0 + h], [x0 + w, y0 + h], [x0 + w, y0], [x0, y0]];
+    } else pts = sides.map((_, i) => { const t = Math.PI / 2 + Math.PI / n + i * 2 * Math.PI / n; return [170 + 75 * Math.cos(t), 98 + 70 * Math.sin(t)]; });
+    let t = `<polygon points="${pts.map(p => p.join(',')).join(' ')}" fill="#eff6ff" stroke="#94a3b8" stroke-width="3"/>`;
+    const cx = pts.reduce((a, p) => a + p[0], 0) / n, cy = pts.reduce((a, p) => a + p[1], 0) / n;
+    sides.forEach((len, i) => {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % n], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d = Math.hypot(mx - cx, my - cy) || 1;
+      if (i < s) t += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${i === s - 1 && s <= n ? '#F9423A' : '#0038A8'}" stroke-width="5" stroke-linecap="round" ${i === s - 1 ? 'class="wv-draw"' : ''}/>`;
+      t += `<text x="${mx + (mx - cx) / d * 16}" y="${my + (my - cy) / d * 16 + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="${i < s ? '#0038A8' : '#94a3b8'}">${wvNum(len)}</text>`;
+    });
+    pic.innerHTML = `<svg viewBox="0 0 340 196" class="wv-svg" style="max-width:420px" role="img" aria-label="Shape">${t}</svg>`;
+    const u = v.item ? ' ' + esc(v.item) : '', done = sides.slice(0, Math.min(s, n)), sum = done.reduce((a, b) => a + b, 0);
+    if (s > n) return `Perimeter = ${sides.map(wvNum).join(' + ')} = <b>${wvNum(sum)}</b>${u}`;
+    return `Side ${s}: ${done.map(wvNum).join(' + ')}${s > 1 ? ` = <b>${wvNum(sum)}</b>` : ''}`;
+  }},
+  angle: {stages: v => v.b ? 3 : 2, draw: (v, s, pic) => {
+    const big = v.a + v.b > 180, H = big ? 270 : 150, cx = 170, cy = big ? 135 : 130, P = (deg, r) => [cx + r * Math.cos(deg * Math.PI / 180), cy - r * Math.sin(deg * Math.PI / 180)];
+    const arc = (from, to, r, col) => { const [x1, y1] = P(from, r), [x2, y2] = P(to, r);
+      return `<path d="M${x1} ${y1} A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 0 ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="3" class="wv-draw"/>`; };
+    const ray = (deg, col) => { const [x, y] = P(deg, 125); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; };
+    const lab = (deg, txt, col, r = 58) => { const [x, y] = P(deg, r); return `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="${col}">${txt}</text>`; };
+    let t = ray(0, '#475569');
+    if (s >= 2) t += arc(0, v.a, 38, '#0038A8') + ray(v.a, '#0038A8') + lab(v.a / 2, v.a + '°', '#0038A8');
+    if (s >= 3) t += arc(v.a, v.a + v.b, 46, '#F9423A') + ray(v.a + v.b, '#F9423A') + lab(v.a + v.b / 2, v.b + '°', '#F9423A', 70);
+    t += `<circle cx="${cx}" cy="${cy}" r="5" fill="#475569"/>`;
+    pic.innerHTML = `<svg viewBox="0 0 340 ${H}" class="wv-svg" style="max-width:420px" role="img" aria-label="Angle">${t}</svg>`;
+    const kind = d => d < 90 ? 'an acute angle (less than 90°)' : d === 90 ? 'a right angle' : d < 180 ? 'an obtuse angle (between 90° and 180°)' : d === 180 ? 'a straight angle' : d === 360 ? 'a full turn' : 'a reflex angle (more than 180°)';
+    if (s === 1) return 'Start on the line. This is 0°.';
+    if (s === 2) return `Turn <b>${v.a}°</b>. That is ${kind(v.a)}.`;
+    return `${v.a}° + ${v.b}° = <b>${v.a + v.b}°</b>. That is ${kind(v.a + v.b)}.`;
+  }},
+  money: {stages: v => v.parts.length, draw: (v, s, pic) => {
+    pic.innerHTML = `<div class="wv-money">${v.parts.map((p, i) => `<span class="${p >= 50 ? 'wv-bill' : 'wv-coin'} ${i >= s ? 'wv-wait' : ''} ${i === s - 1 ? 'wv-new' : ''}">₱${wvNum(p)}</span>`).join('')}</div>`;
+    const sum = v.parts.slice(0, s).reduce((a, b) => a + b, 0), m = x => '₱' + (Number.isInteger(x) ? x : x.toFixed(2));
+    return `${v.parts.slice(0, s).map(m).join(' + ')}${s > 1 ? ` = <b>${m(sum)}</b>` : ''}${s === v.parts.length ? ' in all' : ''}`;
+  }},
+  percent: {stages: () => 2, draw: (v, s, pic) => {
+    pic.innerHTML = `<div class="wv-hundred">${Array.from({length: 100}, (_, i) => `<span class="${s === 2 && i < v.a ? 'on' : ''}"></span>`).join('')}</div>`;
+    if (s === 1) return 'This grid has <b>100</b> small squares. All of them make 1 whole.';
+    return `${v.a} out of 100 squares = <b>${v.a}%</b> = ${v.a}/100 = <b>${wvNum(v.a / 100)}</b>`;
+  }},
+  compare: {stages: () => 3, draw: (v, s, pic) => {
+    const [p, q] = v.parts, mx = Math.max(p, q), lo = Math.min(p, q), u = v.item ? ' ' + esc(v.item) : '';
+    const row = (val, i) => `<div class="wv-cmp ${i >= s ? 'wv-wait' : ''}"><div class="wv-part ${i === s - 1 ? 'wv-new' : ''}" style="width:${val / mx * 100}%">${wvNum(val)}</div>
+      ${s === 3 && val === lo && p !== q ? `<div class="wv-diff" style="width:${(mx - lo) / mx * 100}%">${wvNum(mx - lo)}</div>` : ''}</div>`;
+    pic.innerHTML = row(p, 0) + row(q, 1);
+    if (s === 1) return `First amount: <b>${wvNum(p)}</b>${u}`;
+    if (s === 2) return `Second amount: <b>${wvNum(q)}</b>${u}`;
+    return `The difference is the extra part: ${wvNum(mx)} − ${wvNum(lo)} = <b>${wvNum(mx - lo)}</b>${u}`;
+  }},
+  steps: {stages: (v, box) => box.querySelectorAll('ol li').length, draw: (v, s, pic, box) => {
+    const lis = box.querySelectorAll('ol li');
+    lis.forEach((li, i) => { li.hidden = i >= s; li.classList.toggle('wv-now', i === s - 1); });
+    return lis.length > 1 ? `Step ${s} of ${lis.length}` : '';
+  }},
+  groups: {stages: v => v.a, draw: (v, s, pic) => wvCount(v, s, pic, false)},
+  area: {stages: v => v.a, draw: (v, s, pic) => wvCount(v, s, pic, true)},
+  number_line: {stages: v => v.c + 1, draw: (v, s, pic) => {
+    const pts = Array.from({length: v.c + 1}, (_, i) => v.a + v.b * i);
+    let lo = Math.min(...pts), hi = Math.max(...pts);
+    if (lo > 0 && lo <= Math.abs(v.b) * 2) lo = 0;
+    const pad = (hi - lo) * 0.06 || 1, W = 600, X = x => 20 + (x - lo + pad) / (hi - lo + 2 * pad) * (W - 40);
+    const unit = hi - lo <= 24 && Number.isInteger(v.a) && Number.isInteger(v.b);
+    let t = `<line x1="10" y1="90" x2="${W - 10}" y2="90" stroke="#475569" stroke-width="2"/>`;
+    if (unit) for (let x = Math.ceil(lo); x <= hi; x++) t += `<line x1="${X(x)}" y1="84" x2="${X(x)}" y2="96" stroke="#94a3b8"/>`
+      + (pts.includes(x) || x === 0 ? '' : `<text x="${X(x)}" y="114" text-anchor="middle" font-size="13" fill="#94a3b8">${wvNum(x)}</text>`);
+    if (lo <= 0 && hi >= 0 && !pts.includes(0)) t += `<text x="${X(0)}" y="114" text-anchor="middle" font-size="13" fill="#475569">0</text>`;
+    pts.forEach((p, i) => { if (i < s) t += `<line x1="${X(p)}" y1="80" x2="${X(p)}" y2="100" stroke="#0038A8" stroke-width="2"/>`
+      + `<text x="${X(p)}" y="116" text-anchor="middle" font-size="16" font-weight="700" fill="${i === s - 1 && i ? '#F9423A' : '#0038A8'}">${wvNum(p)}</text>`; });
+    for (let i = 1; i < s; i++) {
+      const x1 = X(pts[i - 1]), x2 = X(pts[i]), last = i === s - 1, col = last ? '#F9423A' : '#0038A8';
+      const h = Math.min(60, 18 + Math.abs(x2 - x1) * 0.35);
+      t += `<path d="M${x1} 86 Q${(x1 + x2) / 2} ${86 - h * 2} ${x2} 86" fill="none" stroke="${col}" stroke-width="3" ${last ? 'class="wv-draw"' : ''}/>`
+        + `<text x="${(x1 + x2) / 2}" y="${82 - h}" text-anchor="middle" font-size="13" fill="${col}">${v.b > 0 ? '+' : ''}${wvNum(v.b)}</text>`;
+    }
+    pic.innerHTML = `<svg viewBox="0 0 ${W} 124" class="wv-svg" role="img" aria-label="Number line">${t}</svg>`;
+    if (s === 1) return `Start at <b>${wvNum(v.a)}</b>.`;
+    const ops = pts.slice(1, s).map(() => (v.b > 0 ? ' + ' : ' − ') + wvNum(Math.abs(v.b))).join('');
+    return `${wvNum(v.a)}${ops} = <b>${wvNum(pts[s - 1])}</b>`;
+  }},
+  bar: {stages: v => v.parts.length + 1, draw: (v, s, pic) => {
+    const tot = v.parts.reduce((x, y) => x + y, 0), u = v.item ? ' ' + esc(v.item) : '';
+    pic.innerHTML = `<div class="wv-bar">${v.parts.map((p, i) => `<div class="wv-part ${i >= s ? 'wv-wait' : ''} ${i === s - 1 ? 'wv-new' : ''}"
+        style="flex:${Math.max(p, tot * 0.08)}">${wvNum(p)}</div>`).join('')}</div>
+      <div class="wv-brace ${s > v.parts.length ? '' : 'wv-wait'}"><span>Total: ${s > v.parts.length ? wvNum(tot) + u : '?'}</span></div>`;
+    if (s > v.parts.length) return `${v.parts.map(wvNum).join(' + ')} = <b>${wvNum(tot)}</b>${u}`;
+    return `Part ${s}: <b>${wvNum(v.parts[s - 1])}</b>${u}`;
+  }},
+  fraction: {stages: () => 3, draw: (v, s, pic) => {
+    if (v.item === 'circle') {
+      let t = `<circle cx="80" cy="80" r="70" fill="#f6ead4" stroke="#0038A8" stroke-width="3"/>`;
+      for (let i = 0; i < v.b && s > 1; i++) {
+        const A = d => [80 + 70 * Math.sin(d), 80 - 70 * Math.cos(d)], a1 = i * 2 * Math.PI / v.b, a2 = (i + 1) * 2 * Math.PI / v.b, [x1, y1] = A(a1), [x2, y2] = A(a2);
+        if (s === 3 && i < v.a) t += v.b === 1 ? `<circle cx="80" cy="80" r="70" fill="#F9423A"/>` : `<path d="M80 80L${x1} ${y1}A70 70 0 ${a2 - a1 > Math.PI ? 1 : 0} 1 ${x2} ${y2}Z" fill="#F9423A" class="wv-new"/>`;
+        if (v.b > 1) t += `<line x1="80" y1="80" x2="${x1}" y2="${y1}" stroke="#0038A8" stroke-width="2.5"/>`;
+      }
+      pic.innerHTML = `<svg viewBox="0 0 160 160" class="wv-svg" style="max-width:180px" role="img" aria-label="Fraction circle">${t}</svg>`;
+    } else {
+    const cells = s === 1 ? 1 : v.b;
+    pic.innerHTML = `<div class="wv-frac">${Array.from({length: cells}, (_, i) =>
+      `<span class="${s === 3 && i < v.a ? 'on' : ''}">${s > 1 ? `<small>1/${v.b}</small>` : ''}</span>`).join('')}</div>`;
+    }
+    if (s === 1) return 'This bar is <b>1 whole</b>.';
+    if (s === 2) return `Cut it into <b>${v.b}</b> equal parts. Each part is <b>1/${v.b}</b>.`;
+    return `Shade <b>${v.a}</b> of the ${v.b} parts. That is <b>${v.a}/${v.b}</b>.`;
+  }},
+};
+function wireWorked(root) {
+  root.querySelectorAll('.worked[data-wv]').forEach(box => {
+    const v = wvSpecs[+box.dataset.wv], R = v && WV_DRAW[v.kind];
+    if (!R) return;
+    const pic = box.querySelector('.wv-pic'), say = box.querySelector('.wv-say'),
+      next = box.querySelector('.wv-next'), again = box.querySelector('.wv-again'), total = R.stages(v, box);
+    let s = 1;
+    const draw = () => { say.innerHTML = R.draw(v, s, pic, box); next.hidden = s >= total; again.hidden = s === 1; };
+    next.onclick = () => { s++; draw(); sfx.click(); };
+    again.onclick = () => { s = 1; draw(); };
+    draw();
+  });
+}
 // Chapter titles sometimes repeat "Chapter 1:"; the game adds the number itself.
 const chTitle = C => String(C.title || '').replace(/^\s*chapter\s*\d+\s*[:.\-\u2013]\s*/i, '');
 function mathify(root) {
@@ -576,7 +821,7 @@ function playBeat(ci, bi) {
         ${formulaBox(b.formula)}
         ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
         ${b.simpler ? `<button class="btn ghost small" id="simpler">Explain it more simply</button><div class="simpler" id="simpler-text" hidden>${esc(b.simpler)}</div>` : ''}
-        ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+        ${workedBox(b)}
       </div>
       <button class="btn primary big" id="cont">Got it</button>`, 'lesson-screen');
     if (isNew) renderScores();
@@ -588,6 +833,7 @@ function playBeat(ci, bi) {
       <button class="btn primary big" id="cont">Continue</button>`, 'story-screen');
     narrate(b.text, voiceFor(b.speaker || 'Narrator'));
   }
+  wireWorked(stage);
   const simp = document.getElementById('simpler');
   if (simp) simp.onclick = () => { document.getElementById('simpler-text').hidden = false; simp.remove(); sfx.click(); };
   const btn = document.getElementById('cont');
@@ -679,10 +925,11 @@ function reviewChapter(ci, attempt) {
         ${formulaBox(b.formula)}
         ${b.example ? `<div class="example"><b>In real life:</b> ${esc(b.example)}</div>` : ''}
         ${b.simpler ? `<button class="btn ghost small simpler-btn" data-i="${i}">Explain it more simply</button><div class="simpler" id="simpler-${i}" hidden>${esc(b.simpler)}</div>` : ''}
-        ${b.steps && b.steps.length ? `<div class="worked"><b>Worked example</b><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+        ${workedBox(b)}
       </div>`).join('')}
     <div class="recap"><h3>Remember</h3><ul>${C.recap.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
     <button class="btn primary big" id="retake">I'm ready: retake the quiz</button>`, 'lesson-screen');
+  wireWorked(stage);
   stage.querySelectorAll('.simpler-btn').forEach(b => b.onclick = () => { byId('simpler-' + b.dataset.i).hidden = false; b.remove(); });
   byId('retake').onclick = () => quizIntro(ci, attempt);
 }

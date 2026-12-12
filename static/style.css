@@ -252,6 +252,70 @@ fieldset.styles .opt { font-weight: 400; }
 .formula { background: #fff; border: 2px solid #c4b5fd; border-radius: 12px; padding: .4em 1em; margin: .7em 0; font-size: 1.3rem; overflow-x: auto; }
 .worked { background: #f8fafc; border-radius: 10px; padding: .7em 1em; margin-top: .6em; }
 .worked ol { margin: .4em 0 0; padding-left: 1.3em; } .worked li { margin: .3em 0; line-height: 1.6; }
+/* Worked example pictures */
+.wv-pic { margin: .6em 0 .3em; }
+.wv-say { font-size: 1.05em; margin: .3em 0; min-height: 1.4em; }
+.wv-ctl { display: flex; gap: .5em; margin: .3em 0 .5em; }
+.wv-ctl [hidden] { display: none; }
+.worked li.wv-now { background: #e8eefb; border-left: 4px solid #0038A8; padding: .15em .5em; border-radius: 0 6px 6px 0; animation: pop .3s; }
+.wv-wait { opacity: .13; pointer-events: none; }
+.wv-new { animation: pop .35s; }
+.wv-groups { display: flex; flex-wrap: wrap; gap: .6em; }
+.wv-grp { display: grid; gap: 6px 4px; padding: .4em; border: 2px dashed #0038A8; border-radius: 10px; transition: opacity .3s; }
+.wv-it { position: relative; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; }
+.wv-it svg { width: 100%; height: 100%; display: block; }
+.wv-it.wv-done svg { opacity: .55; }
+.wv-n { position: absolute; right: -5px; top: -6px; min-width: 18px; height: 18px; padding: 0 3px; display: grid; place-items: center;
+  border-radius: 9px; background: #F9423A; color: #fff; font: 700 11px/1 system-ui, sans-serif; animation: pop .25s; }
+.wv-grid { display: inline-grid; gap: 3px; }
+.wv-grid > span { transition: opacity .3s; }
+.wv-sq { width: 32px; height: 32px; border-radius: 4px; background: #dbe6fb; border: 2px solid #0038A8; }
+.wv-sq.wv-done { background: #fde2e0; border-color: #F9423A; }
+.wv-svg { width: 100%; max-width: 620px; display: block; }
+.wv-draw { stroke-dasharray: 400; stroke-dashoffset: 400; animation: wvdraw .6s forwards; }
+@keyframes wvdraw { to { stroke-dashoffset: 0; } }
+.wv-bar { display: flex; gap: 3px; }
+.wv-part { min-height: 42px; display: grid; place-items: center; background: #0038A8; color: #fff; font-weight: 700;
+  border-radius: 6px; transition: opacity .3s; min-width: 2.4em; }
+.wv-part.wv-new { background: #F9423A; }
+.wv-brace { margin-top: 6px; height: 26px; border: 2px solid #F9423A; border-top: 0; border-radius: 0 0 8px 8px; text-align: center; }
+.wv-brace span { position: relative; top: 14px; background: #f8fafc; padding: 0 .5em; color: #F9423A; font-weight: 700; }
+.wv-frac { display: flex; height: 48px; border: 2px solid #0038A8; border-radius: 6px; overflow: hidden; max-width: 520px; }
+.wv-frac span { flex: 1; display: grid; place-items: center; background: #fff; }
+.wv-frac span + span { border-left: 2px solid #0038A8; }
+.wv-frac span.on { background: #F9423A; color: #fff; animation: pop .35s; }
+.wv-frac small { font-size: 12px; color: inherit; opacity: .8; }
+.wv-ic { width: 26px; height: 26px; }
+.wv-pile { display: flex; flex-wrap: wrap; gap: 2px; min-height: 30px; padding: .3em; border-radius: 8px; background: #eef2f7; margin-bottom: .5em; }
+.wv-plate { min-width: 70px; min-height: 58px; padding: .3em .4em; border: 2px solid #0038A8; border-radius: 40px / 22px; text-align: center; }
+.wv-plate small { display: block; color: #64748b; font-size: 11px; }
+.wv-plate > div { display: flex; flex-wrap: wrap; justify-content: center; max-width: 140px; }
+.wv-pv { display: flex; flex-wrap: wrap; gap: 1.2em; align-items: flex-end; }
+.wv-pvcol { text-align: center; transition: opacity .3s; } .wv-pvcol small { display: block; font-weight: 700; color: #0038A8; margin-top: .3em; }
+.wv-pvblocks { display: flex; flex-wrap: wrap; gap: 3px; align-items: flex-end; max-width: 200px; justify-content: center; }
+.pv-k { width: 46px; height: 46px; background: #0038A8; border-radius: 3px; box-shadow: 4px -4px 0 #6b8fd6; }
+.pv-h { width: 40px; height: 40px; border: 1.5px solid #0038A8; background: repeating-linear-gradient(0deg, transparent 0 3.5px, #0038A8 3.5px 4px), repeating-linear-gradient(90deg, transparent 0 3.5px, #0038A8 3.5px 4px), #dbe6fb; }
+.pv-t { width: 6px; height: 40px; border: 1.5px solid #F9423A; background: repeating-linear-gradient(0deg, transparent 0 3.5px, #F9423A 3.5px 4px), #fde2e0; }
+.pv-o { width: 7px; height: 7px; background: #f2b632; border: 1.5px solid #c98a12; }
+.wv-scale { display: flex; justify-content: space-between; gap: 2em; max-width: 460px; margin: 0 auto; }
+.wv-pan { flex: 1; min-height: 46px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-items: flex-end; padding: .3em; border-bottom: 4px solid #475569; border-radius: 0 0 30px 30px; }
+.wv-beam { height: 5px; max-width: 420px; margin: 0 auto; background: #475569; border-radius: 3px; }
+.wv-fulcrum { width: 0; height: 0; margin: 0 auto; border: 18px solid transparent; border-bottom: 28px solid #475569; border-top: 0; }
+.wv-tok { min-width: 34px; height: 34px; padding: 0 .4em; display: grid; place-items: center; border-radius: 6px; background: #f2b632; color: #412402; font-weight: 700; transition: opacity .3s; }
+.wv-tok.x { background: #0038A8; color: #fff; font-style: italic; }
+.wv-tok.gone { opacity: .18; text-decoration: line-through; }
+.wv-money { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.wv-coin, .wv-bill { display: grid; place-items: center; font-weight: 700; transition: opacity .3s; }
+.wv-coin { width: 46px; height: 46px; border-radius: 50%; background: #f2c94c; border: 3px solid #b8860b; color: #5c4300; font-size: 13px; }
+.wv-bill { width: 86px; height: 44px; border-radius: 5px; background: #dcefd0; border: 2px solid #3B6D11; color: #27500A; }
+.wv-hundred { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; width: min(240px, 100%); }
+.wv-hundred span { aspect-ratio: 1; background: #fff; border: 1px solid #94a3b8; transition: background .3s; }
+.wv-hundred span.on { background: #F9423A; border-color: #b42318; }
+.wv-cmp { display: flex; gap: 3px; margin: .35em 0; transition: opacity .3s; }
+.wv-diff { min-height: 42px; display: grid; place-items: center; border: 2px dashed #F9423A; border-radius: 6px; color: #F9423A; font-weight: 700; animation: pop .35s; }
+@media (max-width: 520px) { .wv-it { width: 28px; height: 28px; } .wv-sq { width: 24px; height: 24px; } }
+@media (prefers-reduced-motion: reduce) { .wv-draw { animation: none; stroke-dashoffset: 0; } .wv-new, .wv-n, .worked li.wv-now { animation: none; } }
+
 .katex { font-size: 1.08em; }
 .game-type { background: #fef3c7; color: #78350f; border-radius: 12px; padding: .6em 1em; margin-top: .8em; }
 .how { margin: .2em 0 .6em; }

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 import anthropic
 from pydantic import BaseModel, ConfigDict
@@ -42,6 +42,17 @@ class Challenge(Strict):
     skill: str = ""  # the key term / idea this question tests (for the teacher's dashboard)
 
 
+class Visual(Strict):
+    """The picture for a lesson's worked example. What a, b, c, parts and item mean depends on kind."""
+    kind: Literal["none", "groups", "area", "number_line", "bar", "fraction", "share", "place_value", "balance",
+                  "perimeter", "angle", "money", "percent", "compare", "steps"]
+    a: float
+    b: float
+    c: float
+    parts: List[float]
+    item: str
+
+
 class Beat(Strict):
     """One step of a chapter. Story and lesson beats teach; question beats check understanding.
 
@@ -67,6 +78,7 @@ class Beat(Strict):
     line_max: float  # number_line only: right end (else 0)
     line_step: float  # number_line only: distance between tick marks; the answer is on a tick (else 0)
     time_limit: int = 0  # question only: seconds to answer, 30-360 by difficulty (else 0)
+    visual: Optional[Visual] = None  # lesson beats with steps: the picture for the worked example (else null)
 
 
 class Chapter(Strict):
@@ -358,6 +370,35 @@ Teaching for learners who are behind (very important; many students have learnin
   tricycle fare, pesos, rice and kakanin, basketball, fiesta, sharing pandesal, the market, the farm.
 - Worked examples (steps) show every small step, never skip one. Use small, friendly numbers first.
 - Give 2 lesson beats before each question when the idea is new.
+- visual (every lesson beat that has steps; null on all other beats): the picture students see with
+  the worked example. Pick the kind that fits THIS example, and use the same numbers as the steps:
+  groups: multiplication, or sharing into equal groups. a = number of groups, b = how many in each
+    (whole numbers 1-10). item = pandesal, mango, egg, coin, candy, calamansi or dot.
+  area: area of a rectangle counted in unit squares, or multiplication as rows and columns.
+    a = rows, b = columns (whole numbers 1-12).
+  number_line: adding, subtracting, integers (negative numbers), skip counting. a = where to start,
+    b = the size of each jump (negative to go left), c = how many jumps (1-10).
+  bar: word problems with parts and a total, sums of money, comparing amounts, ratios.
+    parts = the value of each part (2-6 positive numbers), item = the unit (pesos, kg, students).
+  fraction: one fraction of a whole. a = numerator, b = denominator (whole numbers, b 1-12, a 0 to b).
+    item = "circle" to draw a round bibingka or pizza, "" for a bar.
+  share: division as sharing equally. a = how many in all (1-100), b = number of groups (2-10),
+    a / b at most 10. A remainder is shown. item as in groups.
+  place_value: place value, expanded form, reading big numbers. a = the number (1-9999).
+  balance: solving an equation like 2x + 3 = 11 with a balance scale. a = how many x (1-5),
+    b = the number added to x (0-50), c = the right side; x = (c - b) / a must be a whole number 0-50.
+    item = the letter of the unknown (e.g. "x", "n").
+  perimeter: adding the sides of a shape. Rectangle: a = length, b = width, parts []. Other shapes:
+    parts = every side length (3-8 sides). item = the unit (cm, m).
+  angle: measuring or naming angles. a = the angle in degrees; b = a second angle next to it for
+    adding angles, complementary or supplementary (else 0); a + b at most 360.
+  money: counting coins and bills. parts = each coin or bill in pesos, from 0.25, 1, 5, 10, 20, 50,
+    100, 200, 500, 1000 (1-10 of them).
+  percent: percent and decimals out of 100. a = the percent (whole number 0-100).
+  compare: "how many more / fewer", the difference between two amounts. parts = the two amounts,
+    item = the unit.
+  steps: anything else (algebra, formulas, patterns, rounding): the steps appear one at a time.
+  Numbers a kind does not use are 0, parts is [] and item is "" unless the kind uses them.
 - The first question in every chapter is easy so every student gets a win. Then increase slowly.
 - simpler: for every lesson beat, explain the same idea again even more simply, as if to a younger
   child, using a picture-like comparison with real objects (1-3 sentences).
@@ -427,6 +468,36 @@ def _extract_json(text: str) -> str:
     return text[start:end + 1]
 
 
+def _whole(x, lo, hi):
+    return x == int(x) and lo <= x <= hi
+
+
+def _fix_visual(beat: dict):
+    """Keep a worked-example picture only if its numbers can be drawn; otherwise show the steps one by one."""
+    if beat["kind"] != "lesson" or not beat["steps"]:
+        return None
+    v = beat.get("visual") or {"kind": "steps", "a": 0, "b": 0, "c": 0, "parts": [], "item": ""}
+    k, a, b, c, parts = v["kind"], v["a"], v["b"], v["c"], v["parts"]
+    ok = {
+        "groups": _whole(a, 1, 10) and _whole(b, 1, 10),
+        "area": _whole(a, 1, 12) and _whole(b, 1, 12),
+        "number_line": b != 0 and _whole(c, 1, 10) and abs(a) <= 10000 and abs(a + b * c) <= 10000,
+        "bar": 2 <= len(parts) <= 6 and all(p > 0 for p in parts),
+        "fraction": _whole(b, 1, 12) and _whole(a, 0, b),
+        "share": _whole(a, 1, 100) and _whole(b, 2, 10) and a / b <= 10,
+        "place_value": _whole(a, 1, 9999),
+        "balance": _whole(a, 1, 5) and _whole(b, 0, 50) and (a > 1 or b > 0) and _whole((c - b) / a, 0, 50),
+        "perimeter": (3 <= len(parts) <= 8 and all(p > 0 for p in parts)) if parts else (a > 0 and b > 0),
+        "angle": a > 0 and b >= 0 and a + b <= 360,
+        "money": 1 <= len(parts) <= 10 and all(p in (0.25, 1, 5, 10, 20, 50, 100, 200, 500, 1000) for p in parts),
+        "percent": _whole(a, 0, 100),
+        "compare": len(parts) == 2 and all(p > 0 for p in parts),
+        "steps": True,
+    }.get(k, False)
+    v["item"] = str(v.get("item", ""))[:20]
+    return v if ok else {**v, "kind": "steps"}
+
+
 def _validate_game(text: str) -> dict:
     game = Game.model_validate_json(_extract_json(text)).model_dump()
     c = (game["boss"].get("creature") or "").strip().lower().replace(" sa punso", "").replace("-", "")
@@ -437,6 +508,7 @@ def _validate_game(text: str) -> dict:
     for ch in game["chapters"]:  # cheap checks the schema itself cannot express
         ch["title"] = re.sub(r"^\s*chapter\s*\d+\s*[:.\-\u2013]\s*", "", ch["title"], flags=re.I) or ch["title"]
         for b in ch["beats"]:
+            b["visual"] = _fix_visual(b)
             if b["kind"] == "question" and b["time_limit"]:
                 b["time_limit"] = max(30, min(360, int(b["time_limit"])))
             if b["question_type"] in ("money", "build", "angle", "area_shape", "perimeter_shape"):
