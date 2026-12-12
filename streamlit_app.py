@@ -322,6 +322,8 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 .xpbar div { height: 100%; background: linear-gradient(90deg, #facc15, #f97316); border-radius: 999px; }
 .st-key-pcard { background: linear-gradient(135deg, #0b1f4d, #002a80); border-radius: 16px; padding: 1rem 1.2rem; margin-bottom: .6rem; }
 .st-key-pcard .player-card { background: none; padding: 0; margin: 0; border-radius: 0; }
+.st-key-pcard [data-testid="stMarkdownContainer"] { margin-bottom: 0; }  /* keeps the photo centered top to bottom */
+.st-key-pcard .player-card .who b { font-size: 1.8rem; line-height: 1.15; }
 .st-key-pcard [data-testid="stColumn"]:last-child { padding-left: 1rem; }  /* room between the counts and the buttons */
 @media (max-width: 640px) {  /* phone: the buttons stack under the counts */
   .st-key-pcard [data-testid="stColumn"]:last-child { padding-left: 0; padding-top: 1.6rem; }
