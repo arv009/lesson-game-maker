@@ -313,7 +313,7 @@ div[role="radiogroup"] label > div:first-child { display: none; }
 [data-testid="stSidebar"] div[role="radiogroup"] { flex-direction: column; gap: .4rem; }
 [data-testid="stSidebar"] div[role="radiogroup"] label { width: 100%; background: rgba(255,255,255,.1); color: #fff; border-radius: 12px; }
 [data-testid="stSidebar"] div[role="radiogroup"] label p { color: #fff !important; font-size: 1rem; }
-[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) { background: linear-gradient(135deg, #F9423A, #f97316); }
+[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) { background: #F9423A; }
 .side-brand { color: #fff; font-size: 1.6rem; font-weight: 900; margin: 0 0 .8rem .3rem; letter-spacing: .02em; }
 /* Phones: the side menu is a drawer that opens from a "Menu" button with the usual three-line (hamburger) icon */
 @media (max-width: 767px) {
