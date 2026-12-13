@@ -1351,9 +1351,6 @@ else:
             if g["teacher_id"] not in teachers:
                 teachers.append(g["teacher_id"])
         my_year = db.student_calendar(me)
-        st.metric(f"My points this {my_year['name'].lower()}", f"{db.xp_of(me):,}",
-                  help="Your points from every game added together (your best in each game, counted after every "
-                       "chapter). Points and levels start over at 0 every school year.")
         per, _, _ = period_pick("s-period", my_year)
         year_board = per in ("year", "last")
         sub_total = (lambda r: level_text(r["xp"])) if year_board else (lambda r: f"{r['games']} game(s)")
