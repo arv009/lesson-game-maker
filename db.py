@@ -796,10 +796,29 @@ def _default_calendar(at: int) -> dict:
     return {"start": _ts(y, sm, sd), "t2": _ts(y, m2, d2), "t3": _ts(y + 1, m3, d3), "custom": False}
 
 
+_CAL_CACHE: dict = {}  # (teacher, at) or ("student", id) -> (saved at, value): school year dates for 60 s
+
+
+def _cached(key, make):
+    hit = _CAL_CACHE.get(key)
+    if hit and time.time() - hit[0] < 60:
+        return dict(hit[1])
+    value = make()
+    if len(_CAL_CACHE) > 2000:
+        _CAL_CACHE.clear()
+    _CAL_CACHE[key] = (time.time(), value)
+    return dict(value)
+
+
 def calendar(teacher_id: str | None, at: int | None = None) -> dict:
     """The school year (start, t2, t3, end) that `at` (default now) falls in for this teacher.
-    The year lasts until the next one starts."""
-    at = int(time.time()) if at is None else at
+    The year lasts until the next one starts. Remembered for a minute (it rarely changes)."""
+    if at is None:
+        return _cached(("teacher", teacher_id), lambda: _calendar(teacher_id, int(time.time())))
+    return _calendar(teacher_id, at)
+
+
+def _calendar(teacher_id: str | None, at: int) -> dict:
     saved = _rows("SELECT start, t2, t3 FROM school_years WHERE teacher_id = :t AND start <= :at "
                   "ORDER BY start DESC LIMIT 1", t=teacher_id or "", at=at) if teacher_id else []
     if saved and at - saved[0]["start"] < 330 * 86400:
@@ -844,10 +863,15 @@ def save_calendar(teacher_id: str, start: int, t2: int, t3: int) -> None:
          t=teacher_id, a=start - 300 * 86400, b=start + 300 * 86400)  # replaces the same school year's dates
     _run("INSERT INTO school_years (teacher_id, start, t2, t3) VALUES (:t, :s, :a, :b)",
          t=teacher_id, s=start, a=t2, b=t3)
+    _CAL_CACHE.clear()
 
 
 def student_calendar(student_id: str) -> dict:
     """A student's school year: the one of the teacher of their section, else of their latest joined game."""
+    return _cached(("student", student_id), lambda: _student_calendar(student_id))
+
+
+def _student_calendar(student_id: str) -> dict:
     rows = _rows("SELECT teacher_id FROM section_members WHERE student_id = :s ORDER BY added LIMIT 1", s=student_id)
     if not rows:
         rows = _rows("""SELECT g.teacher_id FROM joins j JOIN games g ON g.id = j.game_id
@@ -1041,8 +1065,9 @@ def badges(student_id: str) -> list[tuple[str, str, bool]]:
     """(name, how to earn it, earned?) for the trophy case."""
     att = student_attempts(student_id)
     games_played = len({a["game_id"] for a in att})
-    top3 = any(any(r["student_id"] == student_id for r in game_leaderboard(g, 3)) for g in {a["game_id"] for a in att})
-    first_place = any((lb := game_leaderboard(g, 1)) and lb[0]["student_id"] == student_id for g in {a["game_id"] for a in att})
+    tops = [[r["student_id"] for r in game_leaderboard(g, 3)] for g in {a["game_id"] for a in att}]
+    top3 = any(student_id in t for t in tops)
+    first_place = any(t and t[0] == student_id for t in tops)
     streak = day_streak(student_id)
     return [
         ("First Victory", "Finish your first game", bool(att)),

@@ -948,6 +948,22 @@ top_r.button("My profile", on_click=open_profile, width="stretch", icon=":materi
              type="primary" if st.session_state.get("profile_open") else "secondary")
 top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout:")
 
+def student_card(user: dict, joined_games: list[dict]) -> str:
+    """The student's banner: photo, name, level, points and counts."""
+    me = user["id"]
+    xp = db.xp_of(me)
+    lvl = db.level_info(xp)
+    card_html = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), lvl["tier"])}
+        <div class="who"><b>{escape(user['name'])}</b><div>{title_tag(lvl)}</div>
+          {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
+          <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
+          <div style="font-size:.8rem">{xp:,} total points. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} more points to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>
+        <div class="stats"><div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
+        <div class="stat"><b>{len(joined_games)}</b><span>games</span></div>
+        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div></div>"""
+    return " ".join(line.strip() for line in card_html.splitlines())
+
+
 # ---------------------------------------------------------------- teacher
 if user["role"] == "teacher":
     mine = db.teacher_games(user["id"])
@@ -1220,7 +1236,8 @@ if user["role"] == "teacher":
 else:
     me = user["id"]
     joined_games = db.student_games(me)
-    card_slot = top_l.empty()  # filled in at the end, so a score saved below shows right away
+    card_slot = top_l.empty()  # drawn first so it shows at once; drawn again at the end if a score is saved
+    card_slot.markdown(student_card(user, joined_games), unsafe_allow_html=True)
 
     if st.session_state.get("s_view") is None and not st.session_state.get("profile_open"):
         st.session_state.s_view = "play" if joined_games else "join"
@@ -1293,8 +1310,10 @@ else:
             result = play(g, user["name"], report=True, key=f"play-{gid}", resume=db.get_progress(gid, me))
             if isinstance(result, dict) and result.get("type") == "progress":
                 db.save_progress(gid, me, result.get("data"))
+                st.session_state.card_stale = True
             elif isinstance(result, dict) and result.get("run") and db.record_attempt(gid, me, result):
                 db.save_progress(gid, me, None)
+                st.session_state.card_stale = True
                 st.toast(f"Score saved: {int(result.get('score', 0)):,} points!")
             st.subheader("Leaderboard" if gid != SAMPLE_ID else "Your best score (practice game)")
             my_sec = next((x for x in db.student_sections(me) if x["teacher_id"] == g["teacher_id"]), None)
@@ -1363,14 +1382,5 @@ else:
         else:
             st.info("Play a game to start filling your trophy case.")
 
-    xp = db.xp_of(me)
-    lvl = db.level_info(xp)
-    card_html = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), lvl["tier"])}
-        <div class="who"><b>{escape(user['name'])}</b><div>{title_tag(lvl)}</div>
-          {"".join(f'<div class="sec">{escape(s["name"])}</div>' for s in db.student_sections(me))}
-          <div class="xpbar"><div style="width:{100 * lvl['into'] / lvl['need']:.0f}%"></div></div>
-          <div style="font-size:.8rem">{xp:,} total points. {"Top level reached!" if lvl["max"] else f"{lvl['next_at'] - xp:,} more points to level {lvl['level'] + 1} of {db.MAX_LEVEL}"}</div></div>
-        <div class="stats"><div class="stat"><b>{db.day_streak(me)}</b><span>day streak</span></div>
-        <div class="stat"><b>{len(joined_games)}</b><span>games</span></div>
-        <div class="stat"><b>{sum(1 for b in db.badges(me) if b[2])}</b><span>badges</span></div></div></div>"""
-    card_slot.markdown(" ".join(line.strip() for line in card_html.splitlines()), unsafe_allow_html=True)
+    if st.session_state.pop("card_stale", None):  # a score was saved below: show the new points
+        card_slot.markdown(student_card(user, joined_games), unsafe_allow_html=True)
