@@ -948,6 +948,18 @@ top_r.button("My profile", on_click=open_profile, width="stretch", icon=":materi
              type="primary" if st.session_state.get("profile_open") else "secondary")
 top_r.button("Log out", on_click=logout, width="stretch", icon=":material/logout:")
 
+def cached_card(user: dict, build, extra=(), fresh: bool = False) -> str:
+    """The banner is the same on every page, so it is built once and reused for a minute when switching pages.
+    It is built again when the name, photo or `extra` changes, after a minute, or when `fresh` is set."""
+    key = (user["id"], user.get("name"), hash(user.get("photo") or ""), extra)
+    c = st.session_state.get("card_cache")
+    if not fresh and c and c[0] == key and time.time() - c[1] < 60:
+        return c[2]
+    html = build()
+    st.session_state.card_cache = (key, time.time(), html)
+    return html
+
+
 def student_card(user: dict, joined_games: list[dict]) -> str:
     """The student's banner: photo, name, level, points and counts."""
     me = user["id"]
@@ -967,12 +979,16 @@ def student_card(user: dict, joined_games: list[dict]) -> str:
 # ---------------------------------------------------------------- teacher
 if user["role"] == "teacher":
     mine = db.teacher_games(user["id"])
-    t_card = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), None)}
-        <div class="who"><b>{escape(user['name'])}</b><div><span class="teacher-tag">Teacher</span></div></div>
-        <div class="stats"><div class="stat"><b>{len(db.teacher_sections(user["id"]))}</b><span>sections</span></div>
-        <div class="stat"><b>{len(db.teacher_students(user["id"]))}</b><span>students</span></div>
-        <div class="stat"><b>{len(mine)}</b><span>games</span></div></div></div>"""
-    top_l.markdown(" ".join(line.strip() for line in t_card.splitlines()), unsafe_allow_html=True)
+    def teacher_card() -> str:
+        t_card = f"""<div class="player-card">{ring(avatars.user_img(user, 84, "hero-pic"), None)}
+            <div class="who"><b>{escape(user['name'])}</b><div><span class="teacher-tag">Teacher</span></div></div>
+            <div class="stats"><div class="stat"><b>{len(db.teacher_sections(user["id"]))}</b><span>sections</span></div>
+            <div class="stat"><b>{len(db.teacher_students(user["id"]))}</b><span>students</span></div>
+            <div class="stat"><b>{len(mine)}</b><span>games</span></div></div></div>"""
+        return " ".join(line.strip() for line in t_card.splitlines())
+    # on My sections the counts can change, so the banner is built fresh there
+    top_l.markdown(cached_card(user, teacher_card, extra=len(mine),
+                               fresh=st.session_state.get("t_view") == "sections"), unsafe_allow_html=True)
     if st.session_state.get("t_view") is None and not st.session_state.get("profile_open"):
         st.session_state.t_view = "dash" if mine else "make"
 
@@ -1237,7 +1253,8 @@ else:
     me = user["id"]
     joined_games = db.student_games(me)
     card_slot = top_l.empty()  # drawn first so it shows at once; drawn again at the end if a score is saved
-    card_slot.markdown(student_card(user, joined_games), unsafe_allow_html=True)
+    card_slot.markdown(cached_card(user, lambda: student_card(user, joined_games), extra=len(joined_games)),
+                       unsafe_allow_html=True)
 
     if st.session_state.get("s_view") is None and not st.session_state.get("profile_open"):
         st.session_state.s_view = "play" if joined_games else "join"
@@ -1383,4 +1400,5 @@ else:
             st.info("Play a game to start filling your trophy case.")
 
     if st.session_state.pop("card_stale", None):  # a score was saved below: show the new points
-        card_slot.markdown(student_card(user, joined_games), unsafe_allow_html=True)
+        card_slot.markdown(cached_card(user, lambda: student_card(user, joined_games), extra=len(joined_games),
+                                       fresh=True), unsafe_allow_html=True)
