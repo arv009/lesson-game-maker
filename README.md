@@ -35,6 +35,12 @@ Philippines where the student is the hero and a guide character teaches them one
   Festival, Barasoain Church, Mount Samat, Baler, Nueva Ecija rice, Zambales mangoes) and top vacation
   spots (Boracay, Chocolate Hills, Puerto Princesa Underground River, Banaue, Vigan, Mayon, Siargao,
   Taal), each with researched facts and real photos.
+- **Trimesters and school years**: each trimester has its own leaderboard (the game's Leaderboard and
+  Class ranking tabs, and the student Leaderboards page, have a period picker: each trimester, the whole
+  school year, or last school year). When a new school year starts, points, levels and saved chapters start
+  over at 0; older scores stay in the database but no longer count. Teachers set the start of the school
+  year and of trimesters 2 and 3 in **My sections** (DepEd-like dates until they do: June 15, September 21,
+  January 5). A student follows the school year of their section's teacher.
 - **Start everyone over**: in **My sections**, a teacher can put every student back to 0 points and
   Chapter 1 on their games (type START OVER to confirm). Accounts, photos, sections and joined games stay.
 - **Folklore bosses**: each game ends with a creature from Philippine folklore (Aswang, Manananggal,

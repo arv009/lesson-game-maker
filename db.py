@@ -127,6 +127,17 @@ def _create_tables() -> None:
         c.execute(text("""CREATE TABLE IF NOT EXISTS progress (
             student_id TEXT NOT NULL, game_id TEXT NOT NULL, data TEXT NOT NULL, updated BIGINT NOT NULL,
             PRIMARY KEY (student_id, game_id))"""))
+        # Chapter points, one row per trimester (period = the trimester's start), so each trimester has its own board.
+        c.execute(text("""CREATE TABLE IF NOT EXISTS term_points (
+            student_id TEXT NOT NULL, game_id TEXT NOT NULL, period BIGINT NOT NULL, score INTEGER NOT NULL,
+            correct INTEGER NOT NULL, answered INTEGER NOT NULL, updated BIGINT NOT NULL,
+            PRIMARY KEY (student_id, game_id, period))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS school_years (
+            teacher_id TEXT NOT NULL, start BIGINT NOT NULL, t2 BIGINT NOT NULL, t3 BIGINT NOT NULL,
+            PRIMARY KEY (teacher_id, start))"""))
+        if not c.execute(text("SELECT 1 FROM term_points LIMIT 1")).first():  # chapter points saved before terms
+            c.execute(text("""INSERT INTO term_points (student_id, game_id, period, score, correct, answered, updated)
+                SELECT student_id, game_id, 0, score, correct, answered, updated FROM chapter_points"""))
 
 
 def _rows(sql: str, **params) -> list[dict]:
@@ -172,7 +183,7 @@ def delete_account(user_id: str) -> None:
             delete_game(g["id"])
         for table in ("section_members", "sections", "dropped"):
             _run(f"DELETE FROM {table} WHERE teacher_id = :id", id=user_id)
-    for table in ("progress", "chapter_points", "quiz_results", "answers", "attempts", "joins", "section_members", "dropped"):
+    for table in ("progress", "chapter_points", "term_points", "quiz_results", "answers", "attempts", "joins", "section_members", "dropped"):
         _run(f"DELETE FROM {table} WHERE student_id = :id", id=user_id)
     _run("DELETE FROM users WHERE id = :id", id=user_id)
 
@@ -406,7 +417,7 @@ def set_lockdown(game_id: str, mode: str, exempt: list[str]) -> None:
 
 
 def delete_game(game_id: str) -> None:
-    for table, col in (("progress", "game_id"), ("chapter_points", "game_id"), ("quiz_results", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
+    for table, col in (("progress", "game_id"), ("chapter_points", "game_id"), ("term_points", "game_id"), ("quiz_results", "game_id"), ("answers", "game_id"), ("attempts", "game_id"), ("joins", "game_id"), ("games", "id")):
         _run(f"DELETE FROM {table} WHERE {col} = :id", id=game_id)
 
 
@@ -416,7 +427,7 @@ def reset_scores(teacher_id: str) -> int:
     Returns how many games were reset."""
     games = [g["id"] for g in _rows("SELECT id FROM games WHERE teacher_id = :t", t=teacher_id)]
     for gid in games:
-        for table in ("progress", "chapter_points", "quiz_results", "answers", "attempts"):
+        for table in ("progress", "chapter_points", "term_points", "quiz_results", "answers", "attempts"):
             _run(f"DELETE FROM {table} WHERE game_id = :g", g=gid)
     return len(games)
 
@@ -714,19 +725,24 @@ def save_chapter_points(game_id: str, student_id: str, data: dict) -> int:
     r = check_result(game["data"] if game else {}, {"score": (teams[0] or {}).get("score", 0) if teams else 0,
                                                      "answers": data.get("log"), "answered": data.get("answered"),
                                                      "correct": data.get("correct")})
-    old = _rows("SELECT score FROM chapter_points WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
+    period = current_term(student_calendar(student_id))["start"]
+    old = _rows("SELECT score FROM term_points WHERE student_id = :s AND game_id = :g AND period = :p",
+                s=student_id, g=game_id, p=period)
     if r["score"] <= 0 or (old and old[0]["score"] >= r["score"]):
         return old[0]["score"] if old else 0
-    _run("DELETE FROM chapter_points WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
-    _run("INSERT INTO chapter_points (student_id, game_id, score, correct, answered, updated) "
-         "VALUES (:s, :g, :sc, :c, :a, :t)", s=student_id, g=game_id, sc=r["score"], c=r["correct"],
+    _run("DELETE FROM term_points WHERE student_id = :s AND game_id = :g AND period = :p", s=student_id, g=game_id, p=period)
+    _run("INSERT INTO term_points (student_id, game_id, period, score, correct, answered, updated) "
+         "VALUES (:s, :g, :p, :sc, :c, :a, :t)", s=student_id, g=game_id, p=period, sc=r["score"], c=r["correct"],
          a=r["answered"], t=int(time.time()))
     return r["score"]
 
 
 def get_progress(game_id: str, student_id: str) -> dict | None:
-    rows = _rows("SELECT data FROM progress WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
-    return json.loads(rows[0]["data"]) if rows else None
+    """Where the student stopped. A game saved before this school year began starts over from Chapter 1."""
+    rows = _rows("SELECT data, updated FROM progress WHERE student_id = :s AND game_id = :g", s=student_id, g=game_id)
+    if not rows or rows[0]["updated"] < student_calendar(student_id)["start"]:
+        return None
+    return json.loads(rows[0]["data"])
 
 
 def teacher_progress(teacher_id: str) -> list[dict]:
@@ -760,6 +776,85 @@ def teacher_answers(teacher_id: str) -> list[dict]:
             WHERE g.teacher_id = :t ORDER BY a.created""", t=teacher_id)
 
 
+# ------------------------------------------------------------------ school year and trimesters
+# Each teacher sets the start of their school year and of trimesters 2 and 3 (in My sections). Without that,
+# DepEd-like dates are used. Points, levels and saved chapters start over at 0 when a new school year begins;
+# older scores stay in the database but no longer count.
+DEFAULT_DATES = ((6, 15), (9, 21), (1, 5))  # (month, day): school year start, trimester 2, trimester 3
+YEAR_SECONDS = 365 * 86400
+
+
+def _ts(year: int, month: int, day: int) -> int:
+    return int(datetime(year, month, day, tzinfo=PH).timestamp())
+
+
+def _default_calendar(at: int) -> dict:
+    """The DepEd-like school year that `at` falls in."""
+    d = datetime.fromtimestamp(at, PH)
+    (sm, sd), (m2, d2), (m3, d3) = DEFAULT_DATES
+    y = d.year if (d.month, d.day) >= (sm, sd) else d.year - 1
+    return {"start": _ts(y, sm, sd), "t2": _ts(y, m2, d2), "t3": _ts(y + 1, m3, d3), "custom": False}
+
+
+def calendar(teacher_id: str | None, at: int | None = None) -> dict:
+    """The school year (start, t2, t3, end) that `at` (default now) falls in for this teacher.
+    The year lasts until the next one starts."""
+    at = int(time.time()) if at is None else at
+    saved = _rows("SELECT start, t2, t3 FROM school_years WHERE teacher_id = :t AND start <= :at "
+                  "ORDER BY start DESC LIMIT 1", t=teacher_id or "", at=at) if teacher_id else []
+    if saved and at - saved[0]["start"] < 330 * 86400:
+        year = {**saved[0], "custom": True}
+    else:
+        year = _default_calendar(at)
+    nxt = _rows("SELECT MIN(start) AS s FROM school_years WHERE teacher_id = :t AND start > :s",
+                t=teacher_id or "", s=year["start"]) if teacher_id else []
+    default_next = _default_calendar(year["start"] + YEAR_SECONDS + 10 * 86400)["start"]
+    nxt_start = nxt[0]["s"] if nxt else None
+    year["end"] = nxt_start if nxt_start and nxt_start < year["start"] + 400 * 86400 else default_next
+    y = datetime.fromtimestamp(year["start"], PH).year
+    year["name"] = f"School year {y}-{y + 1}"
+    year["teacher_id"] = teacher_id
+    return year
+
+
+def terms(year: dict) -> list[dict]:
+    """The 3 trimesters of a school year: name, start, end (end = the next one's start)."""
+    bounds = [year["start"], year["t2"], year["t3"], year["end"]]
+    return [{"name": f"Trimester {i + 1}", "n": i + 1, "start": bounds[i], "end": bounds[i + 1]} for i in range(3)]
+
+
+def current_term(year: dict, at: int | None = None) -> dict:
+    at = int(time.time()) if at is None else at
+    for t in terms(year):
+        if t["start"] <= at < t["end"]:
+            return t
+    return terms(year)[0]
+
+
+def year_window(year: dict) -> tuple[int, int]:
+    return year["start"], year["end"]
+
+
+def save_calendar(teacher_id: str, start: int, t2: int, t3: int) -> None:
+    """Saves a teacher's school year dates (start < trimester 2 < trimester 3, within a year)."""
+    if not start < t2 < t3 < start + YEAR_SECONDS:
+        raise ValueError("The dates must be in order (school year start, then trimester 2, then trimester 3) "
+                         "and within one year.")
+    _run("DELETE FROM school_years WHERE teacher_id = :t AND start > :a AND start < :b",
+         t=teacher_id, a=start - 300 * 86400, b=start + 300 * 86400)  # replaces the same school year's dates
+    _run("INSERT INTO school_years (teacher_id, start, t2, t3) VALUES (:t, :s, :a, :b)",
+         t=teacher_id, s=start, a=t2, b=t3)
+
+
+def student_calendar(student_id: str) -> dict:
+    """A student's school year: the one of the teacher of their section, else of their latest joined game."""
+    rows = _rows("SELECT teacher_id FROM section_members WHERE student_id = :s ORDER BY added LIMIT 1", s=student_id)
+    if not rows:
+        rows = _rows("""SELECT g.teacher_id FROM joins j JOIN games g ON g.id = j.game_id
+                WHERE j.student_id = :s AND g.teacher_id IS NOT NULL ORDER BY j.joined DESC LIMIT 1""", s=student_id)
+    return calendar(rows[0]["teacher_id"] if rows else None)
+
+
 # ------------------------------------------------------------------ leaderboards and progress
 def section_ids(section_id: str | None) -> set[str] | None:
     """The students in a section (None = no filter)."""
@@ -768,21 +863,30 @@ def section_ids(section_id: str | None) -> set[str] | None:
     return {r["student_id"] for r in _rows("SELECT student_id FROM section_members WHERE section_id = :s", s=section_id)}
 
 
-def game_leaderboard(game_id: str, limit: int = 50, section_id: str | None = None) -> list[dict]:
+def game_leaderboard(game_id: str, limit: int = 50, section_id: str | None = None,
+                     window: tuple[int, int] | None = None) -> list[dict]:
     """Points of each student in one game, highest first: the best finished score, or the points after the
-    last chapter they finished if they have not finished the game yet (or that is higher)."""
+    last chapter they finished if they have not finished the game yet (or that is higher).
+    Only points earned in `window` (since, until) count; by default this school year of the game's teacher."""
+    if window is None:
+        game = get_game(game_id)
+        window = year_window(calendar(game["teacher_id"] if game else None))
+    since, until = window
     rows = _rows("""SELECT u.id AS student_id, u.name, u.photo, a.score, a.correct, a.answered, a.stars, a.created,
-                (SELECT COUNT(*) FROM attempts x WHERE x.game_id = a.game_id AND x.student_id = a.student_id) AS plays
+                (SELECT COUNT(*) FROM attempts x WHERE x.game_id = a.game_id AND x.student_id = a.student_id
+                    AND x.created >= :since AND x.created < :until) AS plays
             FROM attempts a JOIN users u ON u.id = a.student_id
-            WHERE a.game_id = :g AND a.score = (SELECT MAX(score) FROM attempts b
-                                                 WHERE b.game_id = a.game_id AND b.student_id = a.student_id)
-            ORDER BY a.score DESC, a.created ASC""", g=game_id)
+            WHERE a.game_id = :g AND a.created >= :since AND a.created < :until
+              AND a.score = (SELECT MAX(score) FROM attempts b WHERE b.game_id = a.game_id
+                             AND b.student_id = a.student_id AND b.created >= :since AND b.created < :until)
+            ORDER BY a.score DESC, a.created ASC""", g=game_id, since=since, until=until)
     best: dict[str, dict] = {}
     for r in rows:  # ties on the same best score: keep the first
         if r["student_id"] not in best:
             best[r["student_id"]] = {**r, "playing": False}
     for r in _rows("""SELECT u.id AS student_id, u.name, u.photo, p.score, p.correct, p.answered, p.updated
-            FROM chapter_points p JOIN users u ON u.id = p.student_id WHERE p.game_id = :g""", g=game_id):
+            FROM term_points p JOIN users u ON u.id = p.student_id
+            WHERE p.game_id = :g AND p.updated >= :since AND p.updated < :until""", g=game_id, since=since, until=until):
         had = best.get(r["student_id"])
         if not had or r["score"] > had["score"]:
             best[r["student_id"]] = {"student_id": r["student_id"], "name": r["name"], "photo": r["photo"],
@@ -794,28 +898,33 @@ def game_leaderboard(game_id: str, limit: int = 50, section_id: str | None = Non
     return sorted(out, key=lambda r: (-r["score"], r["created"]))[:limit]
 
 
-def _best_points(where: str, **params) -> dict[tuple[str, str], int]:
-    """(student, game) -> points in that game: the best finished score, or the chapter points if higher.
-    `where` filters with a (the score row) and g (its game)."""
+def _best_points(where: str, window: tuple[int, int], **params) -> dict[tuple[str, str], int]:
+    """(student, game) -> points in that game: the best finished score, or the chapter points if higher,
+    counting only points earned in `window` (since, until). `where` filters with a (the score row) and g (its game)."""
     best: dict[tuple[str, str], int] = {}
-    for table in ("attempts", "chapter_points"):
+    for table, when in (("attempts", "created"), ("term_points", "updated")):
         for r in _rows(f"""SELECT a.student_id, a.game_id, MAX(a.score) AS best FROM {table} a
-                JOIN games g ON g.id = a.game_id WHERE {where} GROUP BY a.student_id, a.game_id""", **params):
+                JOIN games g ON g.id = a.game_id WHERE {where} AND a.{when} >= :since AND a.{when} < :until
+                GROUP BY a.student_id, a.game_id""", since=window[0], until=window[1], **params):
             k = (r["student_id"], r["game_id"])
             best[k] = max(best.get(k, 0), int(r["best"]))
     return best
 
 
-def xp_of(student_id: str, teacher_id: str | None = None) -> int:
-    """XP (total points) = the sum of a student's points in each game (optionally only one teacher's games)."""
+def xp_of(student_id: str, teacher_id: str | None = None, window: tuple[int, int] | None = None) -> int:
+    """XP (total points) = the sum of a student's points in each game (optionally only one teacher's games),
+    this school year by default: points and levels start over at 0 every school year."""
     where = "a.student_id = :s" + ("" if teacher_id is None else " AND g.teacher_id = :t")
-    return sum(_best_points(where, s=student_id, t=teacher_id).values())
+    return sum(_best_points(where, window or year_window(student_calendar(student_id)), s=student_id, t=teacher_id).values())
 
 
-def class_ranking(teacher_id: str | None, section_id: str | None = None) -> list[dict]:
-    """Every student who played this teacher's games, ranked by total points from those games.
+def class_ranking(teacher_id: str | None, section_id: str | None = None,
+                  window: tuple[int, int] | None = None) -> list[dict]:
+    """Every student who played this teacher's games, ranked by total points from those games
+    (this school year by default, or another window such as one trimester).
     With section_id, only the students in that section."""
-    best = _best_points("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t", t=teacher_id)
+    best = _best_points("g.teacher_id IS NULL" if teacher_id is None else "g.teacher_id = :t",
+                        window or year_window(calendar(teacher_id)), t=teacher_id)
     keep = section_ids(section_id)
     totals: dict[str, dict] = {}
     for (sid, _), pts in best.items():
@@ -907,17 +1016,19 @@ def level_info(xp: int) -> dict:
             "next_at": nxt, "max": False}
 
 
-def total_points(student_ids) -> dict[str, int]:
-    """Total points (XP) of many students at once, for the level colors on leaderboards."""
+def total_points(student_ids, window: tuple[int, int] | None = None) -> dict[str, int]:
+    """Total points (XP) of many students at once (this school year by default), for the level colors on leaderboards."""
     ids = list({i for i in student_ids if i})
     if not ids:
         return {}
+    since, until = window or year_window(calendar(None))
     best: dict[tuple[str, str], int] = {}
     with engine().connect() as c:
-        for table in ("attempts", "chapter_points"):
+        for table, when in (("attempts", "created"), ("term_points", "updated")):
             q = text(f"SELECT student_id, game_id, MAX(score) AS best FROM {table} WHERE student_id IN :ids "
+                     f"AND {when} >= :since AND {when} < :until "
                      "GROUP BY student_id, game_id").bindparams(bindparam("ids", expanding=True))
-            for r in c.execute(q, {"ids": ids}):
+            for r in c.execute(q, {"ids": ids, "since": since, "until": until}):
                 k = (r.student_id, r.game_id)
                 best[k] = max(best.get(k, 0), int(r.best))
     out = dict.fromkeys(ids, 0)

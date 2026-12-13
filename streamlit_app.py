@@ -171,12 +171,12 @@ def play(game: dict, player: str, report: bool, key: str, resume: dict | None = 
 MEDALS = {1: "gold", 2: "silver", 3: "bronze"}
 
 
-def board_html(rows: list[dict], me: str | None, value: str, label: str, sub=None) -> str:
+def board_html(rows: list[dict], me: str | None, value: str, label: str, sub=None, year: dict | None = None) -> str:
+    """A leaderboard. Ring colors and badges show each student's level in `year` (default this school year)."""
     if not rows:
         return '<div class="lb-empty">No scores yet. Be the first on the board!</div>'
     out = []
-    xp = {r["student_id"]: r["xp"] for r in rows if "xp" in r and r.get("student_id")}
-    xp.update(db.total_points(r.get("student_id") for r in rows if r.get("student_id") not in xp))
+    xp = db.total_points((r.get("student_id") for r in rows), db.year_window(year) if year else None)
     for i, r in enumerate(rows, 1):
         mine = " me" if r.get("student_id") == me else ""
         tier = db.level_info(xp[r["student_id"]])["tier"] if r.get("student_id") in xp else None
@@ -253,6 +253,34 @@ def play_text(r: dict) -> str:
     if r.get("playing"):
         return "playing now" + (f", {r['plays']} play(s) before" if r.get("plays") else "")
     return f"{r['plays']} play(s)"
+
+
+def short_date(ts: int) -> str:
+    return datetime.fromtimestamp(ts, db.PH).strftime("%b %d")
+
+
+def period_window(choice, year: dict) -> tuple[tuple[int, int], dict]:
+    """(window, school year it belongs to) for a period choice: "year", 1, 2, 3 (a trimester) or "last"."""
+    if choice == "last":
+        last = db.calendar(year.get("teacher_id"), year["start"] - 86400)
+        return db.year_window(last), last
+    if choice in (1, 2, 3):
+        t = db.terms(year)[choice - 1]
+        return (t["start"], t["end"]), year
+    return db.year_window(year), year
+
+
+def period_pick(key: str, year: dict):
+    """Picker for the leaderboard period: the current trimester first. Returns (choice, window, its school year)."""
+    now = db.current_term(year)["n"]
+    tl = {t["n"]: t for t in db.terms(year)}
+    opts = [now] + [n for n in (1, 2, 3) if n != now] + ["year", "last"]
+    names = {**{n: f"Trimester {n} ({short_date(tl[n]['start'])} to {short_date(tl[n]['end'] - 86400)})"
+                + (" - now" if n == now else "") for n in (1, 2, 3)},
+             "year": f"Whole {year['name'].lower()}", "last": "Last school year"}
+    choice = st.selectbox("Period", opts, format_func=names.get, key=key)
+    window, y = period_window(choice, year)
+    return choice, window, y
 
 
 def section_pick(key: str, sections: list[dict], mine: str | None = None) -> str | None:
@@ -532,6 +560,34 @@ def my_section_box(user: dict) -> None:
             except ValueError as e:
                 st.error(str(e))
     st.caption("You have one section for each teacher. A new code from the same teacher moves you there.")
+
+
+def school_year_box(teacher_id: str) -> None:
+    """Where a teacher sets the start of the school year and of trimesters 2 and 3."""
+    year = db.calendar(teacher_id)
+    now = db.current_term(year)
+    st.subheader("School year and trimesters")
+    st.markdown(f"**{year['name']}**, now in **{now['name']}**. Each trimester has its own leaderboard, and "
+                "points and levels start over at 0 when a new school year begins (older scores are kept but no "
+                "longer count). " + ("" if year["custom"] else "These are the usual DepEd dates; change them to "
+                                     "match your school."))
+    if st.session_state.pop("sy_saved", None):
+        st.success("School year dates saved.")
+    day = lambda ts: datetime.fromtimestamp(ts, db.PH).date()
+    with st.form("school_year"):
+        a, b, c = st.columns(3)
+        start = a.date_input("School year starts (Trimester 1)", day(year["start"]))
+        t2 = b.date_input("Trimester 2 starts", day(year["t2"]))
+        t3 = c.date_input("Trimester 3 starts", day(year["t3"]))
+        st.caption(f"Trimester 3 runs until the next school year starts (about {short_date(year['end'])}).")
+        if st.form_submit_button("Save dates"):
+            ts = lambda d: db._ts(d.year, d.month, d.day)
+            try:
+                db.save_calendar(teacher_id, ts(start), ts(t2), ts(t3))
+                st.session_state.sy_saved = True
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
 
 
 def start_over_box(teacher_id: str) -> None:
@@ -1067,6 +1123,7 @@ if user["role"] == "teacher":
 
     elif t_view == "sections":
         sections_page(user["id"])
+        school_year_box(user["id"])
         start_over_box(user["id"])
 
     elif t_view == "dash":
@@ -1104,11 +1161,14 @@ if user["role"] == "teacher":
         tabs = st.tabs(["Leaderboard", "Student results", "Class ranking", "Preview the game",
                         "Answer key", "Offline file", "Stay-in-game rules", "Delete"])
         with tabs[0]:
-            st.caption("Points count after every chapter, so students who are still playing are on the board too.")
+            st.caption("Points count after every chapter, so students who are still playing are on the board too. "
+                       "Each trimester has its own board; points start over at 0 every school year.")
+            _, win, yr = period_pick(f"lb-per-{gid}", db.calendar(user["id"]))
             sec = section_pick(f"lb-sec-{gid}", db.teacher_sections(user["id"]))
-            st.markdown(board_html(db.game_leaderboard(gid, section_id=sec), None, "score", "pts",
+            st.markdown(board_html(db.game_leaderboard(gid, section_id=sec, window=win), None, "score", "pts",
                                    sub=lambda r: f"{play_text(r)}, "
-                                                 f"{round(100 * r['correct'] / r['answered']) if r['answered'] else 0}% correct"),
+                                                 f"{round(100 * r['correct'] / r['answered']) if r['answered'] else 0}% correct",
+                                   year=yr),
                         unsafe_allow_html=True)
         with tabs[1]:
             if results:
@@ -1117,9 +1177,11 @@ if user["role"] == "teacher":
                 st.info("No one has finished this game yet.")
         with tabs[2]:
             st.caption("Total points: each student's points from all of your games added together.")
+            per, win, yr = period_pick(f"rank-per-{gid}", db.calendar(user["id"]))
             sec = section_pick(f"rank-sec-{gid}", db.teacher_sections(user["id"]))
-            st.markdown(board_html(db.class_ranking(user["id"], sec), None, "xp", "pts",
-                                   sub=lambda r: f"{level_text(r['xp'])}, {r['games']} game(s)"), unsafe_allow_html=True)
+            st.markdown(board_html(db.class_ranking(user["id"], sec, window=win), None, "xp", "pts",
+                                   sub=lambda r: (f"{level_text(r['xp'])}, " if per in ("year", "last") else "")
+                                                 + f"{r['games']} game(s)", year=yr), unsafe_allow_html=True)
         with tabs[3]:
             st.caption("Try your game. Your scores here are not saved.")
             play(g, user["name"], report=False, key=f"preview-{gid}")
@@ -1252,33 +1314,39 @@ else:
         for g in joined_games:
             if g["teacher_id"] not in teachers:
                 teachers.append(g["teacher_id"])
-        total = db.xp_of(me)
-        st.metric("All my points", f"{total:,}", help="Your points from every game added together "
-                  "(your best in each game, counted after every chapter).")
+        my_year = db.student_calendar(me)
+        st.metric(f"My points this {my_year['name'].lower()}", f"{db.xp_of(me):,}",
+                  help="Your points from every game added together (your best in each game, counted after every "
+                       "chapter). Points and levels start over at 0 every school year.")
+        per, _, _ = period_pick("s-period", my_year)
+        year_board = per in ("year", "last")
+        sub_total = (lambda r: level_text(r["xp"])) if year_board else (lambda r: f"{r['games']} game(s)")
         my_secs = {x["teacher_id"]: x for x in db.student_sections(me)}
         for t in teachers:
+            win, yr = period_window(per, db.calendar(t))  # each teacher's own school year dates
             if not t:  # the practice game is shared by every school: only your own points
-                ranking = [r for r in db.class_ranking(None) if r["student_id"] == me]
+                ranking = [r for r in db.class_ranking(None, window=win) if r["student_id"] == me]
                 st.subheader("Your practice game points")
-                st.markdown(board_html(ranking, me, "xp", "pts"), unsafe_allow_html=True)
+                st.markdown(board_html(ranking, me, "xp", "pts", year=yr), unsafe_allow_html=True)
                 continue
             sec = my_secs.get(t)
             if sec:
                 st.subheader(f"Total points: {sec['name']}")
-                ranking = db.class_ranking(t, sec["id"])
+                ranking = db.class_ranking(t, sec["id"], window=win)
                 st.markdown(f"**{rank_message(ranking, me, 'xp', 'points')}**")
-                st.markdown(board_html(ranking, me, "xp", "pts", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
-            ranking = db.class_ranking(t)
+                st.markdown(board_html(ranking, me, "xp", "pts", sub=sub_total, year=yr), unsafe_allow_html=True)
+            ranking = db.class_ranking(t, window=win)
             st.subheader("Total points: all sections" if sec else "Total points: class ranking")
             st.markdown(f"**{rank_message(ranking, me, 'xp', 'points')}**")
-            st.markdown(board_html(ranking, me, "xp", "pts", sub=lambda r: level_text(r["xp"])), unsafe_allow_html=True)
+            st.markdown(board_html(ranking, me, "xp", "pts", sub=sub_total, year=yr), unsafe_allow_html=True)
         st.subheader("Game leaderboards")
         for g in joined_games:
             with st.expander(g["title"]):
+                win, yr = period_window(per, db.calendar(g["teacher_id"]))
                 sec = my_secs.get(g["teacher_id"]) if g["id"] != SAMPLE_ID else None
                 pick = section_pick(f"b-lb-{g['id']}", [sec], sec["id"]) if sec else None
-                st.markdown(board_html(visible_board(db.game_leaderboard(g["id"], section_id=pick), g["id"], me), me,
-                                       "score", "pts", sub=play_text), unsafe_allow_html=True)
+                st.markdown(board_html(visible_board(db.game_leaderboard(g["id"], section_id=pick, window=win), g["id"], me), me,
+                                       "score", "pts", sub=play_text, year=yr), unsafe_allow_html=True)
 
 
     else:  # trophies
